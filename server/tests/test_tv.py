@@ -47,9 +47,13 @@ def test_tv_pairing_without_token_in_url(tmp_path):
         tv = TestClient(app, base_url=HTTP, client=PHONE_ADDR)
         assert "Enable" in tv.get("/").text
         info = pc.put("/api/tv", json={"enabled": True}).json()
-        assert "Six-digit code" in tv.get("/").text
-        assert tv.post("/tv", data={"code": "wrong"}).status_code == 400
-        response = tv.post("/tv", data={"code": info["code"]}, follow_redirects=False)
+        page = tv.get("/")
+        assert "Six-digit code" in page.text
+        assert page.headers["referrer-policy"] == "same-origin"
+        wrong = tv.post("/tv", data={"code": "wrong"})
+        assert wrong.status_code == 400
+        assert wrong.headers["referrer-policy"] == "same-origin"
+        response = tv.post("/tv", data={"code": info["code"]}, headers={"Origin": HTTP}, follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"] == "/"
         assert "HttpOnly" in response.headers["set-cookie"]
         assert tv.get("/api/tracks").status_code == 200

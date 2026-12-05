@@ -86,7 +86,9 @@ def tv_pairing_page(message: str = "", *, enabled: bool = True, status: int = 20
       #message{color:#ffcf9f}</style></head><body><main><h1>Karaoke on your TV</h1>
       <p>On your PC, open <strong>TV screen</strong> to find the pairing code.</p>
       <p id="message" role="alert">""" + escape(message) + "</p>" + form + "</main></body></html>",
-      status_code=status, headers={"Cache-Control": "no-store"})
+      # Native form POSTs use Origin: null under no-referrer, which the access
+      # middleware correctly rejects. Preserve the same-origin form Origin here.
+      status_code=status, headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin"})
 
 
 @router.api_route("/tv", methods=["GET", "HEAD", "POST"])
