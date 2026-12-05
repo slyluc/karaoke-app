@@ -1,0 +1,204 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A5",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "`run` turns a PipelineRequest into a finished track directory with the contract's command line: one child process per stage, only NDJSON events on stdout, exactly one terminal event, exit 0 after done and 1 after error. It resumes from stage markers, can be killed at any moment without leaving a track.json or a stray GPU process, and re-aligns lyrics from stems/ and track.json alone. Both acceptance inputs (the fixture mix and the synthetic speech clip) produce directories that pass `python -m karaoke_contracts.validate <dir> --audio`.",
+  "deliverables": [
+    { "path": "pipeline/karaoke_pipeline/runner.py", "description": "run: stage order, markers and resume, ladders, degradation to warnings, re-align mode, error mapping, terminal event guarantee" },
+    { "path": "pipeline/karaoke_pipeline/cli.py", "description": "Command line: run, doctor, fetch-models" },
+    { "path": "pipeline/karaoke_pipeline/events.py", "description": "NDJSON emitter built on the contract models, 2 s progress heartbeat" },
+    { "path": "pipeline/karaoke_pipeline/state.py", "description": "Stage markers keyed on inputs, atomic JSON writes, model manifest" },
+    { "path": "pipeline/karaoke_pipeline/stageproc.py", "description": "Stage child processes (below-normal priority, job object, protocol, per-stage log files)" },
+    { "path": "pipeline/README.md", "description": "Setup, commands, graphics-memory table and fallback ladders, lyrics modes, environment variables, updating yt-dlp, notes for the server" },
+    { "path": "pipeline/tests/test_runner_logic.py", "description": "15 tests of the runner with stand-in ML stages (real ingest and finalize): events, resume, invalidation, warnings, re-align, bad input" },
+    { "path": "pipeline/tests/test_run_gpu.py", "description": "10 end-to-end tests on the real GPU: full runs, reuse, re-align after deleting work/, forced OOM, degradations, GPU_OOM error, options off, stubbed LRCLIB, kill + resume" },
+    { "path": "pipeline/tests/test_doctor.py", "description": "doctor passes here; fails loudly without the environments; rejects wrong torch builds; DLL lookup needs torch's lib folder on PATH" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "run", "invoke": "uv run --project pipeline python -m karaoke_pipeline run --request \"<workdir>/request.json\" --workdir \"<workdir>\"", "description": "Full pipeline or the stages in onlyStages; NDJSON events on stdout" },
+    { "kind": "cli", "name": "doctor", "invoke": "uv run --project pipeline python -m karaoke_pipeline doctor", "description": "DoctorReport JSON on stdout, exit 0 when usable" },
+    { "kind": "cli", "name": "fetch-models", "invoke": "uv run --project pipeline python -m karaoke_pipeline fetch-models [--minimal] [--languages en,da] [--models-dir DIR]", "description": "One-time model download (9.0 GB); not part of the contract, for setup scripts" }
+  ],
+  "exposed": { "http": [], "wsEmits": [], "wsConsumes": [], "cli": ["run", "doctor", "fetch-models"] },
+  "dependencies": {
+    "runtime": [
+      "karaoke-contracts[tools] (path ../contracts)",
+      "karaoke-stagekit (path pipeline/stagekit, no dependencies)",
+      "yt-dlp[default]==2026.11.23",
+      "sep env: torch==2.8.0+cu126, audio-separator[cpu]==0.49.1, swift-f0==0.3.0",
+      "lyrics env: torch==2.8.0+cu126, whisperx==3.8.6, ctranslate2==4.9.2"
+    ],
+    "system": ["NVIDIA driver 582.53 with nvidia-smi on PATH", "ffmpeg + ffprobe on PATH", "Node 22 on PATH", "uv 0.12, CPython 3.12"],
+    "modules": ["contracts>=1.0.0"],
+    "env": [
+      "KARAOKE_MODELS_DIR", "KARAOKE_SEPARATE_MODEL", "KARAOKE_SPLIT_MODEL", "KARAOKE_WHISPER_MODEL", "KARAOKE_CPU_FALLBACK", "KARAOKE_VRAM_WAIT_SEC",
+      "KARAOKE_FORCE_OOM (test hook)", "KARAOKE_YTDLP_CMD (test hook)", "KARAOKE_LRCLIB_STUB (test hook)", "KARAOKE_LRCLIB_URL",
+      "KARAOKE_SEP_PYTHON", "KARAOKE_LYRICS_PYTHON", "KARAOKE_NO_JOB_OBJECT"
+    ]
+  },
+  "verification": [
+    {
+      "check": "Acceptance: run on the fixture mix, then the contract validator with audio checks",
+      "command": "uv run --project pipeline python -m karaoke_pipeline run --request <dir>/request.json --workdir <dir>   (demo_mix.flac, fixture lyricsText)   then   uv run --project pipeline python -m karaoke_contracts.validate <dir> --audio",
+      "result": "pass",
+      "evidence": "exit code: 0   wall time: 42 s / 54 stdout lines, all valid pipeline events: {'stage_start': 6, 'progress': 40, 'stage_done': 6, 'warning': 1, 'done': 1} / last event: {\"event\":\"done\",\"trackId\":\"trk_fixture00002\",\"manifest\":\"track.json\"} / warning separate: NO_VOCALS_DETECTED / validate: OK, exit code 0"
+    },
+    {
+      "check": "Acceptance: run on the speech clip (no lyrics given, language auto-detected), then the validator",
+      "command": "same two commands with pipeline/tests/assets/speech_mix.flac",
+      "result": "pass",
+      "evidence": "exit code: 0   wall time: 154 s   stderr bytes: 9015 / 115 stdout lines, all valid pipeline events: {'stage_start': 6, 'progress': 102, 'stage_done': 6, 'done': 1} / stage_done separate 39.234 s, split_vocals 48.063 s, lyrics 55.031 s, pitch 7.641 s, finalize 1.921 s / validate: OK, exit code 0 / [runner] VRAM peaks by stage (MB, whole card): {'separate': 3596, 'split_vocals': 4607, 'lyrics': 3987}"
+    },
+    {
+      "check": "Every stdout line parses with parse_pipeline_event; one terminal event, last; exit codes follow the contract",
+      "command": "check_event_stream() in every tests/test_run_gpu.py test and parse_events() on all CLI output; runner tests for the error paths",
+      "result": "pass",
+      "evidence": "all 10 tests in tests/test_run_gpu.py PASSED (each asserts the event stream); tests/test_runner_logic.py::test_unreadable_request, ::test_ingest_errors_pass_through_with_their_code, ::test_separation_out_of_memory_everywhere_is_an_error PASSED (error event last, exit 1)"
+    },
+    {
+      "check": "VRAM peak stays under the 5.5 GB budget (whole card, measured by the runner on every GPU stage)",
+      "command": "tests/test_run_gpu.py::test_full_run_on_the_speech_clip asserts max(work/vram.json) < 5500",
+      "result": "pass",
+      "evidence": "VRAM peaks (MB, whole card): {'separate': 3406, 'split_vocals': 4586, 'lyrics': 3840}; run took 120 s -> PASSED (earlier run of the same test: {'separate': 3351, 'split_vocals': 4666, 'lyrics': 3958}; acceptance run: {'separate': 3596, 'split_vocals': 4607, 'lyrics': 3987})"
+    },
+    {
+      "check": "Forced OOM: the ladder works and the warnings are in both the event stream and pipeline.warnings",
+      "command": "tests/test_run_gpu.py::test_forced_oom_walks_the_ladder_and_records_it  (KARAOKE_FORCE_OOM=\"separate:2,split_vocals:1:hard,lyrics:1\")",
+      "result": "pass",
+      "evidence": "PASSED: events carry [separate VRAM_FALLBACK, separate VRAM_FALLBACK, split_vocals VRAM_FALLBACK, lyrics VRAM_FALLBACK]; track.json pipeline.warnings equals the same four 'CODE: message' strings; markers show separate at segment 256, split_vocals at 512, lyrics at 'large-v3, batch 1'"
+    },
+    {
+      "check": "Failures that still leave a playable track are warnings; out of memory on every rung of separate is a retryable GPU_OOM error",
+      "command": "tests/test_run_gpu.py::test_failures_that_do_not_stop_a_song and ::test_out_of_memory_everywhere_is_a_retryable_error",
+      "result": "pass",
+      "evidence": "PASSED / PASSED (BACKING_SPLIT_FAILED -> backing null, ALIGNMENT_FAILED -> lyrics none, track still valid; error event code GPU_OOM, retryable true, exit 1, no track.json)"
+    },
+    {
+      "check": "Killing the runner mid-stage leaves no track.json and no stage process; running again resumes and completes",
+      "command": "tests/test_run_gpu.py::test_kill_mid_stage_leaves_no_manifest_and_resumes  (runner process killed while separate is at >= 30%)",
+      "result": "pass",
+      "evidence": "PASSED: stage child PIDs gone within 20 s of killing only the runner (job object), no track.json, no separate marker, VRAM free again; second run: ingest skipped=true, the rest ran, validate OK"
+    },
+    {
+      "check": "Running a finished request again reuses every stage",
+      "command": "tests/test_run_gpu.py::test_running_again_reuses_every_stage",
+      "result": "pass",
+      "evidence": "PASSED: six stage_done events with skipped=true, track.json byte-identical, under 30 s"
+    },
+    {
+      "check": "Re-align (onlyStages lyrics + finalize) on a finished track with work/ deleted updates only the lyrics and bumps lyrics.revision",
+      "command": "tests/test_run_gpu.py::test_realign_from_stems_and_manifest_alone",
+      "result": "pass",
+      "evidence": "PASSED: revision 0 -> 1 (-> 2 on a second identical request), source provided, stems and pitch.json byte-identical, every other manifest field unchanged, line starts within 0.3 s of the truth"
+    },
+    {
+      "check": "LRCLIB mode end to end against a stub; options.splitBacking / options.pitch off",
+      "command": "tests/test_run_gpu.py::test_online_lyrics_with_a_stubbed_lrclib and ::test_split_and_pitch_switched_off",
+      "result": "pass",
+      "evidence": "tests/test_run_gpu.py::test_online_lyrics_with_a_stubbed_lrclib PASSED (synced: source lrclib, no Whisper loaded, request logged with User-Agent karaoke-app/0.1; 404: LRCLIB_MISS in events and pipeline.warnings, source transcribed) / tests/test_run_gpu.py::test_split_and_pitch_switched_off PASSED (backing null, pitch null, files absent)"
+    },
+    {
+      "check": "Runner logic without a GPU (stand-in ML stages)",
+      "command": "cd pipeline && uv run pytest tests/test_runner_logic.py -q",
+      "result": "pass",
+      "evidence": "15 passed in 69.31s (0:01:09)"
+    },
+    {
+      "check": "doctor on this PC, and its failing path",
+      "command": "tests/test_doctor.py",
+      "result": "pass",
+      "evidence": "test_doctor_passes_on_this_machine PASSED / test_doctor_fails_loudly_when_an_environment_is_missing PASSED (exit 1, ok false, 'NOT READY' on stderr)"
+    },
+    {
+      "check": "Complete test suite",
+      "command": "cd pipeline && uv run pytest -v -s --durations=15",
+      "result": "pass",
+      "evidence": "166 passed in 749.06s (0:12:29)  (final code; the run before the last small finalize change: 165 passed in 738.89s; non-GPU part alone: uv run pytest -m \"not gpu\" -> 152 passed, 11 deselected in 246.08s at an earlier stage)"
+    },
+    {
+      "check": "Run started by the real server (Agent B) as a subprocess",
+      "command": "(integration phase)",
+      "result": "not_run",
+      "evidence": ""
+    },
+    {
+      "check": "A real song, a real YouTube link",
+      "command": "(not allowed in this phase)",
+      "result": "not_run",
+      "evidence": ""
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": 4666,
+    "secondsPerSongMinute": 95,
+    "details": {
+      "note": "vramPeakMb is the highest whole-card figure seen in any run of the default configuration (split_vocals; 600-900 MB of it is the desktop and other programs). secondsPerSongMinute is the estimate for a 4-minute song, all stages: about 76 s per song-minute of variable cost (separate 38.4, split_vocals 33.8, lyrics about 4) plus about 70 s of fixed cost per song (process start-up and model loading), i.e. roughly 6.3 minutes. It is extrapolated from 32 s and 128 s clips; no full-length song has been run.",
+      "vramPeakByStageMb": { "separate": "3135-3596", "split_vocals": "4323-4666", "lyrics": "3840-3987 (batch 2, one or two chunks); 4308 with four full chunks" },
+      "budgetMb": 5500,
+      "measured32sClipQuietMachine": { "totalSec": 120, "ingest": 0.8, "separate": 36.0, "split_vocals": 38.8, "lyrics": 38.3, "pitch": 3.7, "finalize": 0.9 },
+      "measured32sClipBusyMachine": { "totalSec": 205, "separate": 37.3, "split_vocals": 45.1, "lyrics": 85.5, "pitch": 32.9, "finalize": 1.2 },
+      "stderrBytesPerRun": 9015
+    }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "high",
+      "description": "Nothing real has gone through the pipeline: no song, no YouTube download, no LRCLIB answer. All audio was synthetic tones and a text-to-speech clip of 32 s (128 s for the A0 timing). On the tone-only fixture the vocal model finds nothing, so that run ends as an instrumental track with lyrics 'none' (valid, but it does not exercise split/lyrics/pitch; the speech clip does).",
+      "workaround": "First real upload and first real link during integration. Expect tuning of the lyric thresholds."
+    },
+    {
+      "severity": "medium",
+      "description": "For the server: the pipeline writes about 9 KB of log text to stderr per short run (more for long songs or when something goes wrong). If nobody reads stderr, the pipe fills and the run stalls. The fake pipeline writes one line, so a server that passes its tests may still stall here.",
+      "workaround": "Drain stderr or redirect it to a file. Progress bars are already kept out of it; the full per-stage logs are in work/logs/<stage>.log."
+    },
+    {
+      "severity": "medium",
+      "description": "There is no time limit on a stage. A child that hangs (rather than crashes) keeps the run alive until the server cancels the job.",
+      "workaround": "Cancel from the server; the progress heartbeat keeps repeating the last value, so 'no change in progress for N minutes' is the signal to use."
+    },
+    {
+      "severity": "low",
+      "description": "When no title comes from the job or the file's tags, the title is the uploaded file's name without extension (underscores become spaces).",
+      "workaround": "The server should keep the original file name in uploadPath or pass job.title."
+    },
+    {
+      "severity": "low",
+      "description": "A partial run that does not include finalize still ends with a done event whose manifest field says track.json (the contract's default), although no manifest is written by that run.",
+      "workaround": "Only matters for ad-hoc onlyStages combinations; re-align includes finalize."
+    },
+    {
+      "severity": "low",
+      "description": "Progress inside a stage restarts from a low value when a fallback rung retries the stage.",
+      "workaround": "A warning event precedes each retry."
+    },
+    {
+      "severity": "low",
+      "description": "Stage processes run at below-normal priority, so while other programs load the CPU the CPU-bound parts slow down a lot (pitch 3.7 s -> 33 s, lyrics 38 s -> 85 s in these tests, with three other agents working on the machine).",
+      "workaround": "Intended trade-off so that playback does not stutter."
+    },
+    {
+      "severity": "low",
+      "description": "Running a full request again over a finished track rebuilds track.json from the pipeline's own results: lyric edits made in the editor since then are not kept.",
+      "workaround": "createdAt, lyrics.offsetMs and a never-decreasing lyrics.revision are carried over from the old manifest; edited words are not. Re-align (or the editor) is the way to change lyrics on a finished track."
+    }
+  ],
+  "unverified": [
+    "Any real music, YouTube download or LRCLIB lookup",
+    "A full-length (3-10 minute) song: VRAM is independent of length by design (fixed-size chunks) but time, memory and disk use were only measured up to 128 s",
+    "Being started by the real server; cancellation by the server's own process-tree kill (the kill test terminates the runner process directly)",
+    "Behaviour when the machine's graphics memory is genuinely exhausted (only simulated)",
+    "Two pipeline runs at the same time (the contract says the server never does this)",
+    "Disk-full handling beyond the up-front free-space checks and the unit-tested error mapping"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "Orchestrator: review the A0 gate change (Whisper batch 2 instead of 4) and the fallback ladders in pipeline/README.md",
+    "Integration: make sure the server drains the pipeline's stderr; run fetch-models (or doctor) from scripts/setup.ps1",
+    "Phase 3: real songs for model comparison (KARAOKE_SEPARATE_MODEL / KARAOKE_SPLIT_MODEL), lyric threshold tuning, Danish check, possibly faster-whisper's own pipeline to cut the lyrics stage's start-up time"
+  ]
+}

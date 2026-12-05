@@ -22,7 +22,7 @@ Each agent's brief is in `docs/briefs/` (shared rules in `docs/briefs/COMMON.md`
 
 | Agent | Label | Directory | Brief | Progress file | State |
 |---|---|---|---|---|---|
-| A — ML pipeline | `Agent A: ML pipeline` | `pipeline/` | `docs/briefs/A-pipeline.md` | `handoffs/A-progress.md` | running (started 2026-12-05) |
+| A — ML pipeline | `Agent A: ML pipeline` | `pipeline/` | `docs/briefs/A-pipeline.md` | `handoffs/A-progress.md` | **finished 2026-12-05** (A0–A5 reported; orchestrator verification in progress) |
 | B — Server | `Agent B: server` | `server/` | `docs/briefs/B-server.md` | `handoffs/B-progress.md` | **finished 2026-12-05** (B1–B6 reported; orchestrator re-ran the suite: 126 passed) |
 | C — Player | `Agent C: host player` | `web/player/` | `docs/briefs/C-player.md` | `handoffs/C-progress.md` | **finished 2026-12-05** (C1–C6 reported; orchestrator verification in progress) |
 | D — Mobile | `Agent D: phone page` | `web/mobile/` | `docs/briefs/D-mobile.md` | `handoffs/D-progress.md` | **finished 2026-12-05** (D1–D5 reported; orchestrator re-ran: 169 unit and 77 end-to-end tests passed) |

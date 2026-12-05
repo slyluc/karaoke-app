@@ -1,0 +1,174 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A3",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The lyrics stage produces word-timed lines in every mode: Whisper transcription, pasted lyrics (transcript matched to the pasted lines, then each line aligned in its window), LRCLIB synced and plain lyrics (tested against a stub only, never the real service), with interpolation for lines that cannot be found and a whole-song forced alignment when matching fails badly. On the synthetic speech clip every mode puts the six line starts within 0.02-0.10 s of the truth. All four rungs of the Whisper ladder have been run for real.",
+  "deliverables": [
+    { "path": "pipeline/envs/lyrics/karaoke_lyrics/stage.py", "description": "lyrics stage child: text source selection, Whisper transcription, timing strategies, status and warnings" },
+    { "path": "pipeline/envs/lyrics/karaoke_lyrics/align.py", "description": "wav2vec2 aligner: one chunked emission pass per song (30 s chunks), per-line CTC forced alignment with WhisperX's trellis/backtrack, onset-based word confidence" },
+    { "path": "pipeline/envs/lyrics/karaoke_lyrics/fetch.py", "description": "Model download helper for fetch-models (Whisper models, alignment models per language)" },
+    { "path": "pipeline/stagekit/karaoke_stagekit/lyrics_text.py", "description": "Pure-Python lyric logic: parsing, word-level sequence alignment, rough windows, line grouping, timing repair, status" },
+    { "path": "pipeline/stagekit/karaoke_stagekit/lrclib.py", "description": "LRCLIB client (GET /api/get, User-Agent karaoke-app/0.1) with an injectable fetch function" },
+    { "path": "pipeline/karaoke_pipeline/fetch.py", "description": "fetch-models command" },
+    { "path": "pipeline/tests/test_lyrics_text.py", "description": "26 tests incl. a 300-case property test that repaired lines always satisfy the Track contract, and the LRCLIB client against stubbed answers" },
+    { "path": "pipeline/tests/test_lyrics_timing.py", "description": "17 tests of the timing strategies with a stand-in aligner, and the LRCLIB lookup through the stub file hook" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "fetch-models", "invoke": "uv run --project pipeline python -m karaoke_pipeline fetch-models [--minimal] [--languages en,da]", "description": "Downloads every model once (9.0 GB); afterwards stages run with HF_HUB_OFFLINE=1" },
+    { "kind": "cli", "name": "lyrics stage (internal)", "invoke": "envs/lyrics/.venv/Scripts/python.exe -m karaoke_lyrics.stage --params <file>", "description": "Stage child started by the runner" }
+  ],
+  "exposed": { "http": [], "wsEmits": [], "wsConsumes": [], "cli": ["run", "doctor", "fetch-models"] },
+  "dependencies": {
+    "runtime": ["whisperx==3.8.6", "faster-whisper==1.2.1", "ctranslate2==4.9.2", "torch==2.8.0+cu126", "torchaudio==2.8.0+cu126", "transformers==4.57.6", "pyannote-audio==4.2.0 (VAD, bundled weights)"],
+    "system": ["ffmpeg on PATH (WhisperX decodes audio with it)", "torch's lib folder on PATH for cuDNN 9 / cuBLAS 12 (set by the runner)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": [
+      "KARAOKE_WHISPER_MODEL (replace large-v3)",
+      "KARAOKE_LRCLIB_STUB (test hook: JSON file used instead of calling LRCLIB)",
+      "KARAOKE_LRCLIB_URL (default https://lrclib.net)",
+      "HF_HUB_OFFLINE=1 is set by the runner once the needed models are in the manifest"
+    ]
+  },
+  "verification": [
+    {
+      "check": "Lyric text logic and LRCLIB client (no ML, no network)",
+      "command": "cd pipeline && uv run pytest tests/test_lyrics_text.py tests/test_lyrics_timing.py -q",
+      "result": "pass",
+      "evidence": "26 passed in 0.16s / 17 passed in 0.57s (and inside the full non-GPU run: 152 passed, 11 deselected in 246.08s)"
+    },
+    {
+      "check": "Mode: transcription, language auto-detected (GPU, offline, batch 2)",
+      "command": "run_child('lyrics','karaoke_lyrics.stage', language=None) on the separated lead of speech_mix.flac",
+      "result": "pass",
+      "evidence": "autolang: ok=True status=aligned source=transcribed mode=transcribed lang=en lines=6 words=45 ... nearest line-start errors vs truth (s): [0.02, 0.02, 0.1, 0.02, 0.06, 0.02] / whisperx.asr - INFO - Detected language: en (1.00)"
+    },
+    {
+      "check": "Mode: pasted lyrics (windows from the transcript, per-line alignment)",
+      "command": "same, lyricsText = tests/assets/speech_lyrics.txt",
+      "result": "pass",
+      "evidence": "provided: ok=True exit=0 83.2s vram 871->4163 status=aligned source=provided mode=provided-windows lang=en lines=6 words=45 mean=0.991 low=0.0 match=1.0 warns=[]"
+    },
+    {
+      "check": "Pasted lyrics with two wrong words: pasted text is kept, the wrong words get low confidence",
+      "command": "same, 'morning sun' -> 'evening sun', 'silver moon' -> 'golden moon'",
+      "result": "pass",
+      "evidence": "misheard: status=aligned mean=0.967 match=0.956 / 'The evening sun is rising over the hills' min conf 0.57 / 'Tonight we dance beneath the golden moon' min conf 0.33"
+    },
+    {
+      "check": "Pasted lyrics with a line that is never spoken: interpolated between neighbours, low confidence",
+      "command": "same, extra line inserted after line 3",
+      "result": "pass",
+      "evidence": "extra_line: lines=7 mean=0.871 low=0.135 match=0.865 / 13.08- 14.98  'This line is never spoken at all'  min conf 0.10 (neighbours end 13.06 and start 15.52)"
+    },
+    {
+      "check": "Matching fails badly -> whole-song forced alignment fallback, needs_review + warning",
+      "command": "same, three unrelated sentences as lyricsText",
+      "result": "pass",
+      "evidence": "unrelated: status=needs_review source=provided mode=provided-global mean=0.188 low=0.714 match=0.071 warns=['ALIGNMENT_LOW_CONFIDENCE'] / [lyrics] only 7% of the lyric words were found in the transcript: aligning the whole text against the whole song"
+    },
+    {
+      "check": "LRCLIB synced lyrics via stub (no Whisper needed when the language is known)",
+      "command": "same, useLrclib=true, KARAOKE_LRCLIB_STUB=<file with the documented /api/get shape>",
+      "result": "pass",
+      "evidence": "lrclib_synced: ok=True exit=0 37.2s vram 1033->1708 status=aligned source=lrclib mode=lrclib-synced lines=6 words=45 mean=0.991 / request logged by the stub: {\"url\": \"https://lrclib.net/api/get?track_name=Speech&artist_name=TTS&duration=32\", \"headers\": {\"User-Agent\": \"karaoke-app/0.1\", \"Accept\": \"application/json\"}}"
+    },
+    {
+      "check": "LRCLIB plain lyrics and LRCLIB miss via stub",
+      "command": "same with plainLyrics only / with a 404 TrackNotFound body",
+      "result": "pass",
+      "evidence": "lrclib_plain: status=aligned source=lrclib mode=provided-windows match=1.0 / lrclib_miss: status=aligned source=transcribed mode=transcribed warns=['LRCLIB_MISS'] (both, and the auto-language run above, are from the run made before the word-confidence change; the code paths they share with 'provided' and 'transcribe' were re-run afterwards, and the GPU test suite in A5 repeats synced + miss)"
+    },
+    {
+      "check": "Ladder rungs for Whisper, each run for real",
+      "command": "lyrics stage with whisperModel/batchSize/device overrides",
+      "result": "pass",
+      "evidence": "large-v3 b1 cuda: vram 1126->3932 status=aligned / medium b1 cuda: vram 979->2877 status=aligned models={'lyrics': 'whisper medium (int8, cuda)'...} / small cpu: vram 1174->1238 status=aligned models={'lyrics': 'whisper small (int8, cpu)'...} transcribe 14.93 s for the 32 s clip"
+    },
+    {
+      "check": "Danish alignment model loads and runs (Hugging Face code path)",
+      "command": "lyrics stage with language='da' on the English speech clip (no Danish audio is available)",
+      "result": "pass",
+      "evidence": "danish model, provided text: ok=True status=needs_review source=provided mode=provided-windows mean=0.386 low=0.222 match=1.0 models={... 'align': 'saattrupdan/wav2vec2-xls-r-300m-ftspeech'} warns=['ALIGNMENT_LOW_CONFIDENCE']"
+    },
+    {
+      "check": "fetch-models downloads everything and fills the manifest",
+      "command": "uv run --project pipeline python -m karaoke_pipeline fetch-models",
+      "result": "pass",
+      "evidence": "fetch exit=0 / speech and timing models ready: ['whisper/large-v3', 'whisper/medium', 'whisper/small', 'align/en', 'align/da'] / All models are ready. / 9.0G data/models"
+    },
+    {
+      "check": "A live LRCLIB request",
+      "command": "(not allowed in this phase)",
+      "result": "not_run",
+      "evidence": ""
+    },
+    {
+      "check": "Lyrics on real sung vocals, in English or Danish",
+      "command": "(no real music in this phase)",
+      "result": "not_run",
+      "evidence": ""
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": 4308,
+    "secondsPerSongMinute": 8,
+    "details": {
+      "note": "Lyrics stage only. vramPeakMb is the batch-2 whole-card peak with four full 30 s chunks (A0); on the 32 s clip it is 3840-4160 MB. Speed: transcription + alignment are a few seconds per song-minute; the stage's cost is mostly fixed.",
+      "fixedOverheadSec": { "importWhisperxAndDependencies": 22, "loadWhisperLargeV3Int8": 12, "pyannoteVad": 2, "loadAlignModelAndEmissions": 3 },
+      "stageSecondsOn32sClip": "45-85 (varied with other agents' load on the machine)",
+      "vramByRungMb": { "largeV3Batch2": "3840-4308", "largeV3Batch1": "3574-3932", "mediumBatch1": 2877, "smallCpu": 0, "lrclibSyncedNoWhisper": 1708 },
+      "lineStartErrorSec": { "max": 0.10, "typical": 0.02 }
+    }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "Everything here was verified on synthetic speech (a Windows text-to-speech voice over tones). Sung vocals are harder for both Whisper and wav2vec2: transcription accuracy, the 'aligned' / 'needs_review' thresholds (mean word confidence >= 0.5, at most 25% of words under 0.25) and the window paddings are untuned for real singing.",
+      "workaround": "Phase 3 tuning on real songs. The constants are at the top of karaoke_lyrics/stage.py. The lyric editor and re-align cover wrong results meanwhile."
+    },
+    {
+      "severity": "low",
+      "description": "Whisper default batch size is 2, not the pinned 4 (see A0: batch 4 peaks at 5.5-5.6 GB).",
+      "workaround": "Ladder: batch 2 -> batch 1 -> medium -> small on the CPU."
+    },
+    {
+      "severity": "low",
+      "description": "whisperx.align() is not called: it needs NLTK's punkt data (a download from GitHub at run time) and its word score cannot tell right words from wrong ones (wrong text scored 0.37-0.62). The stage uses WhisperX's alignment models and its get_trellis/backtrack functions directly, one line at a time, and scores each word by the model's probability at each letter's onset (right words ~1.0, wrong words 0.0-0.4).",
+      "workaround": "None needed."
+    },
+    {
+      "severity": "low",
+      "description": "ctc-forced-aligner is not used (PyPI only has a third-party fork). The fallback aligns the complete lyrics against the complete song with the same wav2vec2 emissions, which are computed in 30 s chunks, so long audio is handled without a large GPU allocation.",
+      "workaround": "None needed."
+    },
+    {
+      "severity": "low",
+      "description": "The lyrics stage spends about 40 s per song before any audio is processed: 22 s importing WhisperX's dependency pile (pyannote, lightning, transformers, sklearn, torchvision) and 12 s loading Whisper large-v3 as int8.",
+      "workaround": "Acceptable for now. Calling faster-whisper's own batched pipeline (already installed) instead of WhisperX's wrapper would save roughly 12-15 s; left for Phase 3 because it changes the pinned stack."
+    },
+    {
+      "severity": "low",
+      "description": "Languages without a WhisperX alignment model get approximate word timing (words spread evenly inside Whisper's segments) and always status needs_review.",
+      "workaround": "English and Danish models are fetched by default; other supported languages download on first use."
+    },
+    {
+      "severity": "low",
+      "description": "LRCLIB synced lyrics are only trusted when LRCLIB's duration is within 3 s of the track; otherwise they are used as plain text. A constant offset between a different release and this audio is not estimated.",
+      "workaround": "The plain-text path re-times the lines from the audio."
+    }
+  ],
+  "unverified": [
+    "Real LRCLIB responses (stub of the documented shape only)",
+    "Any real singing; Danish audio (only the Danish model's code path was exercised, with English speech)",
+    "Songs longer than 32 s through the lyrics stage itself (128 s was run in A0 for transcription and whisperx.align only)",
+    "Languages that WhisperX writes without spaces (ja, zh): word splitting assumes spaces",
+    "Downloading a missing alignment model in the middle of a run after an offline failure (the retry-online path is covered only by the stand-in ladder tests)"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["A4/A5: full runs, GPU test suite", "Phase 3: tune thresholds and paddings on real songs; consider faster-whisper's batched pipeline to cut the fixed overhead"]
+}

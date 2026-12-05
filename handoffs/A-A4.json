@@ -1,0 +1,109 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A4",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The pitch stage writes a SwiftF0 contour of the lead vocal (16 ms steps, CPU only) and finalize turns the intermediates into the finished track directory: three 16-bit FLAC stems of identical length that add up to the original mix sample for sample, integrated loudness, pitch.json, thumbnail and a track.json that is validated with validate_track(check_audio=True) before it is written atomically. Re-align mode rewrites only the lyrics inside an existing track.json.",
+  "deliverables": [
+    { "path": "pipeline/envs/sep/karaoke_sep/pitch.py", "description": "pitch stage child: SwiftF0 0.3.0 on the CPU, 65-1100 Hz, unvoiced = 0, PitchData JSON" },
+    { "path": "pipeline/karaoke_pipeline/stages/finalize.py", "description": "finalize stage child: integer-exact stems, FLAC writing, ffmpeg ebur128 loudness, lyric timing repair, Track construction and validation, atomic manifest; re-align mode" },
+    { "path": "pipeline/tests/test_finalize.py", "description": "9 tests on synthetic intermediates: valid track, exact reconstruction, clipping case, no backing / no pitch, repaired lyric timings, stale manifest removal, re-align" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "pitch / finalize stages (internal)", "invoke": "python -m karaoke_sep.pitch --params <file>   /   python -m karaoke_pipeline.stages.finalize --params <file>", "description": "Stage children started by the runner" }
+  ],
+  "exposed": { "http": [], "wsEmits": [], "wsConsumes": [], "cli": ["run", "doctor", "fetch-models"] },
+  "dependencies": {
+    "runtime": ["swift-f0==0.3.0", "onnxruntime==1.32.0 (CPU)", "scipy==1.18.1 (resampling to 16 kHz)", "numpy==2.5.5", "soundfile==0.14.0", "karaoke-contracts[tools]"],
+    "system": ["ffmpeg on PATH (loudness measurement)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": []
+  },
+  "verification": [
+    {
+      "check": "finalize tests (no GPU)",
+      "command": "cd pipeline && uv run pytest tests/test_finalize.py -q",
+      "result": "pass",
+      "evidence": "9 passed in 19.39s"
+    },
+    {
+      "check": "Stems are FLAC PCM_16, 44.1 kHz, stereo, identical length, and sum to work/source.wav exactly",
+      "command": "test_full_finalize_produces_a_valid_track: np.array_equal(instrumental + lead + backing, mix) on int16 data; sf.info of each stem",
+      "result": "pass",
+      "evidence": "part of '9 passed'; the same equality is asserted on real model output in tests/test_run_gpu.py::test_full_run_on_the_speech_clip PASSED and ::test_fixture_mix_with_pasted_lyrics PASSED"
+    },
+    {
+      "check": "Exact reconstruction even when the instrumental would clip",
+      "command": "test_stems_that_would_clip_still_add_up_exactly (vocal estimate out of phase with the mix, with and without a backing stem)",
+      "result": "pass",
+      "evidence": "part of '9 passed' (clippedSamples > 0 and residualDb == -120.0)"
+    },
+    {
+      "check": "track.json from a real run passes the contract validator with audio checks",
+      "command": "uv run python -m karaoke_contracts.validate <speech clip track dir> --audio",
+      "result": "pass",
+      "evidence": "OK   (track: durationSec 32.0, loudnessLufs -19.9, peakDb instrumental -12.02 / lead -4.11 / backing -27.47, pitch {'path': 'pitch.json', 'hopMs': 16.0})"
+    },
+    {
+      "check": "Pitch contour is sensible on the speech clip",
+      "command": "pitch.json of the full run; assertions in test_full_run_on_the_speech_clip",
+      "result": "pass",
+      "evidence": "pitch frames 2000 voiced 670 median 89.6 (a male text-to-speech voice); test asserts >40% voiced during a spoken line, <10% in a gap, median 60-300 Hz: PASSED"
+    },
+    {
+      "check": "Re-align mode changes only the lyrics and bumps the revision; refuses to wipe lyrics when nothing was timed",
+      "command": "test_realign_changes_only_the_lyrics, test_realign_with_nothing_timed_keeps_the_old_lyrics",
+      "result": "pass",
+      "evidence": "part of '9 passed' (revision 4 -> 5, offsetMs preserved, stems byte-identical with unchanged mtime)"
+    },
+    {
+      "check": "A stale track.json never survives a failed finalize",
+      "command": "test_a_stale_manifest_is_removed_before_anything_else",
+      "result": "pass",
+      "evidence": "part of '9 passed'"
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": 0,
+    "secondsPerSongMinute": null,
+    "details": {
+      "note": "Both stages are CPU only. Timings are for the 32 s clip and were taken while three other agents were using the machine; stage children run at below-normal priority, so they vary a lot with that load.",
+      "pitchStageSec": "4.5 (quiet machine) to 33 (busy machine)",
+      "finalizeStageSec": "1.2 to 5.9",
+      "pitch": { "hopMs": 16.0, "framesFor32s": 2000, "voicedFrames": 670, "medianHz": 89.6 }
+    }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "Stems are 16-bit FLAC. The stems are derived in integer arithmetic (instrumental = mix - lead - backing) so the sum is exact; where the instrumental would exceed 16 bits, the part that does not fit is left in the lead (then the backing) stem instead of being clipped away.",
+      "workaround": "None needed; with all three faders at unity the original mix is reproduced bit for bit."
+    },
+    {
+      "severity": "low",
+      "description": "The backing stem is 'vocals minus lead', not the karaoke model's own second output, so that lead + backing equals the vocal stem exactly. Whatever the lead model misses ends up in the backing stem.",
+      "workaround": "Inherent in the 'stems add up to the mix' rule."
+    },
+    {
+      "severity": "low",
+      "description": "peakDb is -120.0 for a silent stem (the contract field is a number or null; -120 was chosen over null). loudnessLufs is null when ffmpeg cannot measure it or the mix is below the gate.",
+      "workaround": "None needed."
+    },
+    {
+      "severity": "low",
+      "description": "Pitch thresholds (confidence 0.5, 65-1100 Hz, -50 dB loudness gate, single-frame blips removed) are untested on singing.",
+      "workaround": "Phase 3 tuning with the scoring engine; constants are at the top of karaoke_sep/pitch.py."
+    }
+  ],
+  "unverified": [
+    "Pitch accuracy on a real sung melody (only a speaking text-to-speech voice was measured)",
+    "Finalize on a full-length song (memory use is bounded by 12 s blocks, but only 4 s and 32 s inputs were run)",
+    "Browser playback of the produced 16-bit FLAC stems (another agent's domain)"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["A5: run (resume, kill safety, re-align) evidence from the GPU suite"]
+}

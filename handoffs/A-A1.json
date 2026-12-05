@@ -1,0 +1,90 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A1",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The ingest stage turns an uploaded file into work/source.wav (44.1 kHz, stereo, 16-bit) with title, artist, duration and an optional cover image, and rejects files that are not audio or are over the duration limit. The YouTube path is implemented against yt-dlp's command line and tested only with a stubbed yt-dlp: no request has been made to YouTube. yt-dlp failures are mapped to INVALID_URL, VIDEO_UNAVAILABLE, DOWNLOAD_FAILED and TOO_LONG with plain-language messages.",
+  "deliverables": [
+    { "path": "pipeline/karaoke_pipeline/stages/ingest.py", "description": "ingest stage: upload and YouTube paths, ffprobe/ffmpeg conversion with progress, URL validation, yt-dlp error mapping, title/artist clean-up" },
+    { "path": "pipeline/tests/test_ingest.py", "description": "56 tests: link parsing, error mapping, real ffmpeg conversions, stubbed yt-dlp runs" },
+    { "path": "pipeline/tests/fake_ytdlp.py", "description": "Stand-in for the yt-dlp CLI (selected with KARAOKE_YTDLP_CMD)" },
+    { "path": "pipeline/tests/conftest.py", "description": "Shared test helpers (CLI runner, request writer, event parser)" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "ingest stage (internal)", "invoke": "python -m karaoke_pipeline.stages.ingest --params <file>", "description": "Stage child started by the runner; not called by the server directly" }
+  ],
+  "exposed": { "http": [], "wsEmits": [], "wsConsumes": [], "cli": ["doctor"] },
+  "dependencies": {
+    "runtime": ["yt-dlp[default]==2026.11.23", "soundfile==0.14.0"],
+    "system": ["ffmpeg and ffprobe on PATH", "Node 22 on PATH (yt-dlp --js-runtimes node)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_YTDLP_CMD (JSON list replacing the yt-dlp command; used by tests)"]
+  },
+  "verification": [
+    {
+      "check": "Ingest unit and stage tests",
+      "command": "cd pipeline && uv run pytest tests/test_ingest.py -q",
+      "result": "pass",
+      "evidence": "56 passed in 16.56s"
+    },
+    {
+      "check": "Upload normalised to 44.1 kHz stereo PCM_16, title/artist/thumbnail extracted, mono 48 kHz input handled",
+      "command": "tests test_upload_is_normalised_to_44k_stereo_wav, test_upload_mono_48k_with_tags_and_overrides, test_upload_with_tags_and_cover_art",
+      "result": "pass",
+      "evidence": "part of '56 passed'"
+    },
+    {
+      "check": "Playlists, live streams, over-length videos and non-YouTube links are rejected with the right ErrorCode",
+      "command": "tests test_other_links_are_rejected_in_plain_words, test_youtube_failures_with_stub (stubbed yt-dlp)",
+      "result": "pass",
+      "evidence": "part of '56 passed' (playlist -> INVALID_URL, live -> UNSUPPORTED_MEDIA, long -> TOO_LONG)"
+    },
+    {
+      "check": "The real yt-dlp 2026.11.23 accepts every option the stage passes (offline, --load-info-json)",
+      "command": "uv run python -m yt_dlp --ignore-config --js-runtimes node --no-playlist ... --skip-download --load-info-json info.json",
+      "result": "pass",
+      "evidence": "download-options exit=0 / metadata-options exit=0"
+    },
+    {
+      "check": "yt-dlp provenance before pinning",
+      "command": "GET https://pypi.org/integrity/yt-dlp/2026.11.23/yt_dlp-2026.11.23-py3-none-any.whl/provenance",
+      "result": "pass",
+      "evidence": "publisher: {'kind': 'GitHub', 'repository': 'yt-dlp/yt-dlp', 'workflow': 'release.yml'}; certificate: release.yml@refs/heads/master, workflow_dispatch, github-hosted; subject sha256 e9188e0c559905f7ee05acc1ba0b6fb3f310e7565bf6dea5f62b5300e0775e35 = PyPI wheel digest"
+    },
+    {
+      "check": "A real YouTube download",
+      "command": "(not allowed in this phase)",
+      "result": "not_run",
+      "evidence": ""
+    }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "The YouTube path has never run against YouTube. The option set, the JSON fields used (id, title, track, artist, duration, is_live, live_status, _type) and the error-text mapping follow yt-dlp's documented behaviour but are only tested with a stub.",
+      "workaround": "First real link during integration; uploads always work. If extraction breaks, the error message tells the user to update yt-dlp (README, 'Updating yt-dlp')."
+    },
+    {
+      "severity": "low",
+      "description": "Only YouTube hosts are accepted (youtube.com, m./music./www., youtu.be, youtube-nocookie.com); any other site that yt-dlp could handle is refused with INVALID_URL. This is deliberate: it keeps file:// and LAN addresses away from the downloader.",
+      "workaround": "Extend YOUTUBE_HOSTS in ingest.py if other sites are wanted."
+    },
+    {
+      "severity": "low",
+      "description": "Live streams are reported as UNSUPPORTED_MEDIA (the contract has no dedicated code); scheduled premieres as VIDEO_UNAVAILABLE.",
+      "workaround": "None needed; the message explains it."
+    }
+  ],
+  "unverified": [
+    "Real YouTube download, real yt-dlp metadata shape and real thumbnails (stub only)",
+    "yt-dlp's Sigstore signature was not verified locally; GitHub was not queried (PyPI attestation only)",
+    "Behaviour with exotic uploads (DRM-protected files, multi-hour podcasts, video files with several audio tracks beyond 'first audio stream is used')"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["A2: separate and split_vocals with the OOM ladder"]
+}

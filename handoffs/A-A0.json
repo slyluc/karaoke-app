@@ -1,0 +1,175 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A0",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "Both pinned environments install from the cu126 index and run on the GTX 1060 (torch 2.8.0+cu126, sm_61 present). `doctor` prints a valid DoctorReport and exits 0 on this PC. The first-choice models all fit: separation 3.1 GB, lead/backing split 4.3 GB, Whisper large-v3 int8 3.6 GB (batch 1) to 5.6 GB (batch 4) whole-card peak. Batch 4 is over the 5.5 GB budget, so the default becomes batch 2 (4.3 GB).",
+  "deliverables": [
+    { "path": "pipeline/pyproject.toml", "description": "Light runner project (karaoke_pipeline, yt-dlp, contracts by path). No torch" },
+    { "path": "pipeline/envs/sep/pyproject.toml", "description": "Pinned sep environment: torch/torchaudio/torchvision +cu126, audio-separator[cpu] 0.49.1, swift-f0 0.3.0, audioread" },
+    { "path": "pipeline/envs/lyrics/pyproject.toml", "description": "Pinned lyrics environment: torch/torchaudio/torchvision +cu126, whisperx 3.8.6, ctranslate2 4.9.2" },
+    { "path": "pipeline/stagekit/karaoke_stagekit/proto.py", "description": "Runner <-> stage child protocol, OOM detection, forced-OOM hook (KARAOKE_FORCE_OOM)" },
+    { "path": "pipeline/karaoke_pipeline/doctor.py", "description": "doctor command: DoctorReport JSON on stdout, exit 1 and a loud stderr summary when anything is wrong" },
+    { "path": "pipeline/karaoke_pipeline/stageproc.py", "description": "Starts a stage child at below-normal priority, reads the protocol, samples VRAM, kill-on-close job object" },
+    { "path": "pipeline/karaoke_pipeline/gpu.py", "description": "nvidia-smi queries and VRAM peak sampler" },
+    { "path": "pipeline/envs/sep/karaoke_sep/separate.py", "description": "RoFormer separation stage child (float32 only, overlap 2, segment override, CPU-first checkpoint load)" },
+    { "path": "pipeline/envs/sep/karaoke_sep/probe.py", "description": "sep environment probe used by doctor" },
+    { "path": "pipeline/envs/lyrics/karaoke_lyrics/probe.py", "description": "lyrics environment probe used by doctor (cuDNN/cuBLAS DLL load test, ctranslate2 CUDA)" },
+    { "path": "pipeline/tests/assets/make_speech_clip.py", "description": "Generates the synthetic speech test clip (Windows TTS over the fixture instrumental) with exact line times" },
+    { "path": "pipeline/tests/assets/speech_mix.flac", "description": "32 s test clip: six spoken lines over the fixture instrumental (plus speech_only.flac, speech_lines.json, speech_lyrics.txt)" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "doctor", "invoke": "uv run --project pipeline python -m karaoke_pipeline doctor", "description": "Environment report as one DoctorReport JSON line; exit 0 when usable, 1 otherwise" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": [],
+    "wsConsumes": [],
+    "cli": ["doctor"]
+  },
+  "dependencies": {
+    "runtime": [
+      "torch==2.8.0+cu126 (index https://download.pytorch.org/whl/cu126)",
+      "torchaudio==2.8.0+cu126",
+      "torchvision==0.23.0+cu126",
+      "audio-separator[cpu]==0.49.1",
+      "audioread==3.1.0 (undeclared dependency of audio-separator 0.49.1)",
+      "swift-f0==0.3.0",
+      "onnxruntime==1.32.0 (CPU)",
+      "whisperx==3.8.6",
+      "faster-whisper==1.2.1",
+      "ctranslate2==4.9.2",
+      "pyannote-audio==4.2.0",
+      "transformers==4.57.6",
+      "yt-dlp[default]==2026.11.23",
+      "yt-dlp-ejs==0.8.0",
+      "numpy==2.5.5",
+      "soundfile==0.14.0"
+    ],
+    "system": [
+      "NVIDIA driver 582.53 (nvidia-smi on PATH)",
+      "ffmpeg and ffprobe on PATH",
+      "Node 22 on PATH (yt-dlp JavaScript runtime)",
+      "uv 0.12 with CPython 3.12"
+    ],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_MODELS_DIR (optional, default <project>/data/models)", "KARAOKE_FORCE_OOM (test hook)"]
+  },
+  "verification": [
+    {
+      "check": "sep environment: torch build and sm_61",
+      "command": "pipeline/envs/sep/.venv/Scripts/python.exe -c \"import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_arch_list())\"",
+      "result": "pass",
+      "evidence": "torch 2.8.0+cu126 cuda True / arch ['sm_61', 'sm_70', 'sm_75', 'sm_80', 'sm_86', 'sm_90'] / dev NVIDIA GeForce GTX 1060 6GB (6, 1)"
+    },
+    {
+      "check": "lyrics environment: torch build, sm_61, ctranslate2 CUDA",
+      "command": "pipeline/envs/lyrics/.venv/Scripts/python.exe -c \"import torch, ctranslate2; ...\"",
+      "result": "pass",
+      "evidence": "torch 2.8.0+cu126 cuda True True / ct2 4.9.2 cuda devices 1 / ct2 compute types ['float32', 'int8', 'int8_float32']"
+    },
+    {
+      "check": "doctor prints a DoctorReport and exits 0",
+      "command": "uv run --project pipeline python -m karaoke_pipeline doctor",
+      "result": "pass",
+      "evidence": "exit=0, one stdout line, ok = True, 16 checks OK incl. 'lyrics: cuDNN 9 and cuBLAS 12 DLLs -- loaded from torch's lib folder (cuDNN 91002)', validates as DoctorReport"
+    },
+    {
+      "check": "doctor exits 1 when a check fails",
+      "command": "(covered by a unit test in a later milestone)",
+      "result": "not_run",
+      "evidence": ""
+    },
+    {
+      "check": "GPU separation, first-choice vocal model, 128 s clip",
+      "command": "run_child('sep', 'karaoke_sep.separate', model=bs_roformer_vocals_resurrection_unwa.ckpt, segmentSize=None, device=cuda)",
+      "result": "pass",
+      "evidence": "vocals seg 1536 ok True vramPeak 3135 base 602 torchRes 2442.0 load 1.56 infer 88.05 total 98.5 audio 128.0 / Separation duration: 00:01:22"
+    },
+    {
+      "check": "Separated speech matches the known speech track",
+      "command": "SDR of vocals.wav against pipeline/tests/assets/speech_only.flac",
+      "result": "pass",
+      "evidence": "len 1411200 SDR dB 15.722916 peak 0.6285514"
+    },
+    {
+      "check": "GPU lead/backing split, first-choice karaoke model, 128 s clip",
+      "command": "run_child('sep', 'karaoke_sep.separate', model=mel_band_roformer_karaoke_becruily.ckpt, segmentSize=None, device=cuda)",
+      "result": "pass",
+      "evidence": "karaoke seg 1101 ok True vramPeak 4323 base 601 loadRes 1776.0 torchRes 3622.0 load 11.22 infer 77.98 total 98.6 audio 128.0 / Separation duration: 00:01:12"
+    },
+    {
+      "check": "Karaoke model at reduced segment sizes (32 s clip)",
+      "command": "same, segmentSize=512 and 256",
+      "result": "pass",
+      "evidence": "karaoke seg 512 ok True vramPeak 3369 base 601 torchRes 2678.0 / karaoke seg 256 ok True vramPeak 2941 base 601 torchRes 2240.0"
+    },
+    {
+      "check": "GPU transcription, Whisper large-v3 int8, 128 s clip, batch 1 / 2 / 4",
+      "command": "whisperx.load_model('large-v3', 'cuda', compute_type='int8', language='en').transcribe(audio, batch_size=N) in the lyrics env, VRAM sampled with nvidia-smi",
+      "result": "pass",
+      "evidence": "batch 1: transcribe 9.41 s, vram baseline 608 peak 3574 / batch 2: transcribe 11.09 s, baseline 608 peak 4308 / batch 4: transcribe 6.99 s, baseline 821 peak 5526 (an earlier batch-4 run: baseline 607 peak 5583)"
+    },
+    {
+      "check": "Transcript and word alignment of the speech clip are correct",
+      "command": "whisperx transcribe + wav2vec2 (WAV2VEC2_ASR_BASE_960H) align on the separated vocal stem",
+      "result": "pass",
+      "evidence": "\" The morning sun is rising over the hills. We walk along the river to the sea. Every little bird begins to sing. ...\" ; first words of the six lines at 2.042 / 6.525 / 11.107 / 15.53 / 20.072 / 24.535 s (true line starts 2.0 / 6.5 / 11.0 / 15.5 / 20.0 / 24.5)"
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": 4323,
+    "secondsPerSongMinute": 80,
+    "details": {
+      "note": "VRAM figures are nvidia-smi 'memory.used' for the whole card, sampled every 0.25-0.5 s, with the Windows desktop using about 600 MB. vramPeakMb is the highest stage in the configuration that will be used (Whisper at batch 2). secondsPerSongMinute is the sum of the three GPU stages' steady-state rates; each song also pays about 60-75 s of fixed model loading (Whisper large-v3 alone takes ~28 s to load from disk).",
+      "separate": { "model": "bs_roformer_vocals_resurrection_unwa.ckpt", "segmentSize": 1536, "overlap": 2, "vramPeakMb": 3135, "secondsPerSongMinute": 38.4, "modelLoadSec": 1.6 },
+      "splitVocals": { "model": "mel_band_roformer_karaoke_becruily.ckpt", "segmentSize": 1101, "overlap": 2, "vramPeakMb": 4323, "secondsPerSongMinute": 33.8, "modelLoadSec": 11.2, "vramPeakMbAtSegment512": 3369, "vramPeakMbAtSegment256": 2941 },
+      "lyrics": { "model": "whisper large-v3 int8", "vramPeakMbBatch1": 3574, "vramPeakMbBatch2": 4308, "vramPeakMbBatch4": 5583, "transcribeSecFor128sAudio": { "batch1": 9.41, "batch2": 11.09, "batch4": 6.99 }, "modelLoadSec": 28, "alignModelLoadPlusRunSec": 3.9 },
+      "estimateForFourMinuteSong": "about 2.6 min separation + 2.3 min split + 1.2 min lyrics + pitch/finalize: roughly 6.5 to 7 minutes"
+    }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "Whisper large-v3 int8 at the pinned batch size 4 peaks at 5.5-5.6 GB for the whole card with an idle desktop (600-800 MB baseline). That is over the 5.5 GB budget and would not fit with a browser playing a song.",
+      "workaround": "Default batch size becomes 2 (4.3 GB peak); the ladder then goes to batch 1 (3.6 GB), a smaller model, CPU. Batch size makes no practical speed difference (7-11 s per 128 s of audio)."
+    },
+    {
+      "severity": "low",
+      "description": "audio-separator loads a RoFormer checkpoint directly onto the GPU and then moves the model there too, so loading briefly needs twice the weights (the 1.7 GB karaoke model peaked at 5954 MB whole-card).",
+      "workaround": "karaoke_sep/separate.py forces torch.load(map_location='cpu') while loading and empties the CUDA cache before inference: the same model now peaks at 4315-4323 MB."
+    },
+    {
+      "severity": "low",
+      "description": "audio-separator 0.49.1 imports 'audioread' but does not declare it (librosa 1.x no longer brings it in), and uv tried to resolve the project for macOS where audio-separator wants torch>=2.13.",
+      "workaround": "audioread added to the sep environment; both environments are limited to win32/AMD64 with tool.uv.environments."
+    },
+    {
+      "severity": "low",
+      "description": "torchcodec (a hard dependency of whisperx/pyannote) cannot load with the installed FFmpeg 'master' build and prints a long warning on import.",
+      "workaround": "No code path that needs torchcodec is used: audio is decoded by the ffmpeg executable / soundfile and passed in as arrays. The warning is harmless noise on stderr."
+    },
+    {
+      "severity": "low",
+      "description": "The 'ctc-forced-aligner' package on PyPI is a third-party fork (publisher deskpai), not the original project, which is only installable from git.",
+      "workaround": "Not installed. The fallback (chunked wav2vec2 emissions + one forced alignment over the whole song) will be implemented in the lyrics stage with the same alignment model (milestone A3)."
+    }
+  ],
+  "unverified": [
+    "doctor's failing path (exit 1) has not been exercised yet; a unit test follows in a later milestone",
+    "VRAM and speed were measured on synthetic audio (tones + synthetic speech) of 32 s and 128 s, not on a real 4-minute song; the 4-minute estimate is extrapolated",
+    "Separation quality on real music is not judged here (15.7 dB SDR is for clean synthetic speech over tones)",
+    "yt-dlp 2026.11.23 provenance was checked only through PyPI's attestation (publisher GitHub yt-dlp/yt-dlp, workflow release.yml@refs/heads/master, sha256 e9188e0c...775e35 matches the wheel); the Sigstore signature was not verified locally and GitHub itself was not queried",
+    "Danish alignment model (saattrupdan/wav2vec2-xls-r-300m-ftspeech) not downloaded or run yet"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "A1 ingest, then A2-A5 as planned",
+    "Orchestrator: note the Whisper batch-size change (4 -> 2) when reviewing the A0 gate",
+    "data/models/ now holds about 5.4 GB of downloaded models (git-ignored)"
+  ]
+}

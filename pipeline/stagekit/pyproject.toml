@@ -1,0 +1,13 @@
+[project]
+name = "karaoke-stagekit"
+version = "0.1.0"
+description = "Zero-dependency code shared by the karaoke pipeline runner and its stage environments"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["karaoke_stagekit"]

@@ -1,0 +1,34 @@
+# Light "runner" project: the command line the server calls. No torch here.
+# The heavy stages live in the two pinned environments under envs/.
+[project]
+name = "karaoke-pipeline"
+version = "0.1.0"
+description = "Karaoke pipeline runner: turns a YouTube link or an audio file into stems, timed lyrics and track.json"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "karaoke-contracts[tools]",
+    "karaoke-stagekit",
+    # yt-dlp lives here (not in the ML environments) so it can be updated on its own:
+    # see README.md, "Updating yt-dlp".
+    "yt-dlp[default]==2026.11.23",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv.sources]
+karaoke-contracts = { path = "../contracts", editable = true }
+karaoke-stagekit = { path = "stagekit", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["karaoke_pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "gpu: needs the real GPU and the installed stage environments (deselect with -m 'not gpu')",
+]

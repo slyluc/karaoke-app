@@ -1,0 +1,126 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A2",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "separate and split_vocals run as child processes in the sep environment and produce the vocal and lead stems on the GTX 1060. When a stage process runs out of memory (reported by the child, or detected from a dead child's exit code or stderr) the runner starts it again one rung lower and emits VRAM_FALLBACK / MODEL_FALLBACK / CPU_FALLBACK; every rung of both ladders has been run for real at least once. KARAOKE_FORCE_OOM fakes out-of-memory failures so the ladder can be exercised without memory pressure.",
+  "deliverables": [
+    { "path": "pipeline/envs/sep/karaoke_sep/separate.py", "description": "RoFormer separation child used by both stages: float32 only, overlap 2, segment override, CPU rung, stems kept at true level" },
+    { "path": "pipeline/karaoke_pipeline/config.py", "description": "Model choices and the three fallback ladders with measured VRAM needs" },
+    { "path": "pipeline/karaoke_pipeline/runner.py", "description": "run_ladder (step-down logic, start rung from free VRAM), stage_separate, stage_split_vocals and the other stage functions" },
+    { "path": "pipeline/karaoke_pipeline/stageproc.py", "description": "Stage child process handling: below-normal priority, protocol, VRAM sampling, OOM/crash classification, kill-on-close job object" },
+    { "path": "pipeline/karaoke_pipeline/events.py", "description": "NDJSON event emitter with a 2 s progress heartbeat" },
+    { "path": "pipeline/karaoke_pipeline/state.py", "description": "Stage markers, work directory layout, model manifest" },
+    { "path": "pipeline/stagekit/karaoke_stagekit/proto.py", "description": "Child protocol, OOM text detection, KARAOKE_FORCE_OOM hook" },
+    { "path": "pipeline/tests/test_ladder.py", "description": "27 tests: ladder order and warnings, hard-crash OOM detection, low-VRAM start rung, forced-OOM hook, protocol hygiene, emitter" },
+    { "path": "pipeline/tests/fake_stage.py", "description": "Misbehaving stage child for the ladder tests" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "run (partial)", "invoke": "uv run --project pipeline python -m karaoke_pipeline run --request <file> --workdir <dir>   with onlyStages [\"ingest\",\"separate\",\"split_vocals\"]", "description": "Runs the stages of this milestone through the real command line" }
+  ],
+  "exposed": { "http": [], "wsEmits": [], "wsConsumes": [], "cli": ["run", "doctor"] },
+  "dependencies": {
+    "runtime": ["audio-separator[cpu]==0.49.1", "torch==2.8.0+cu126"],
+    "system": ["NVIDIA driver 582.53 (nvidia-smi on PATH)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": [
+      "KARAOKE_FORCE_OOM (test hook: stage:count[:hard], comma separated)",
+      "KARAOKE_SEPARATE_MODEL, KARAOKE_SPLIT_MODEL (replace a first-choice model)",
+      "KARAOKE_CPU_FALLBACK=off (drop the processor rungs)",
+      "KARAOKE_VRAM_WAIT_SEC (default 20)"
+    ]
+  },
+  "verification": [
+    {
+      "check": "Ladder, protocol and emitter tests (no GPU)",
+      "command": "cd pipeline && uv run pytest tests/test_ladder.py -q",
+      "result": "pass",
+      "evidence": "27 passed in 34.00s"
+    },
+    {
+      "check": "separate + split_vocals through the CLI on the speech clip, no forcing",
+      "command": "uv run python -m karaoke_pipeline run --request run1/request.json --workdir run1   (onlyStages ingest, separate, split_vocals)",
+      "result": "pass",
+      "evidence": "exit=0 / {\"event\":\"stage_done\",\"stage\":\"separate\",\"seconds\":43.171,\"skipped\":false} / {\"event\":\"stage_done\",\"stage\":\"split_vocals\",\"seconds\":67.032,\"skipped\":false} / [runner] separate: VRAM peak 3359 MB (whole card; 609 MB before the stage) / [runner] split_vocals: VRAM peak 4501 MB (whole card; 890 MB before the stage)"
+    },
+    {
+      "check": "Forced OOM walks the ladder; warnings are in the event stream and in the stage markers",
+      "command": "KARAOKE_FORCE_OOM=\"separate:2,split_vocals:1:hard\" uv run python -m karaoke_pipeline run --request run2/request.json --workdir run2",
+      "result": "pass",
+      "evidence": "exit=0 / {\"event\":\"warning\",\"stage\":\"separate\",\"code\":\"VRAM_FALLBACK\",\"message\":\"The graphics card ran out of memory while separating the vocals. Trying again in smaller pieces (segment size 512).\"} (x2, second one for 256) / {\"event\":\"warning\",\"stage\":\"split_vocals\",\"code\":\"VRAM_FALLBACK\",...} / [runner] split_vocals: 'own segment size' ran out of memory or crashed (exit 1); stepping down / markers: separate segmentSize 256 vramPeakMb 1315, split_vocals segmentSize 512 vramPeakMb 3487"
+    },
+    {
+      "check": "Rung: vocal model at segment 512 on the GPU (32 s clip)",
+      "command": "run_child('sep','karaoke_sep.separate', segmentSize=512, device=cuda)",
+      "result": "pass",
+      "evidence": "vocals512 seg 512 dev cuda ok True vramPeak 2025 base 955 torchRes 962.0 load 2.97 infer 27.67"
+    },
+    {
+      "check": "Rung: smaller karaoke model (aufr33/viperx) at segment 256 on the GPU",
+      "command": "run_child('sep','karaoke_sep.separate', model=mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt, segmentSize=256)",
+      "result": "pass",
+      "evidence": "viperx256 seg 256 dev cuda ok True vramPeak 2658 base 1193 torchRes 1404.0 load 39.03 infer 31.32 (load includes the 0.9 GB download)"
+    },
+    {
+      "check": "Rung: vocal model on the processor (12 s clip)",
+      "command": "run_child('sep','karaoke_sep.separate', segmentSize=256, device=cpu)",
+      "result": "pass",
+      "evidence": "vocalsCPU seg 256 dev cpu ok True vramPeak 871 base 871 load 1.37 infer 78.14 total 88.0 audio 12.0 / separator - No hardware acceleration could be configured, running in CPU mode / Separation duration: 00:01:13"
+    },
+    {
+      "check": "Rung: smaller karaoke model on the processor (12 s clip)",
+      "command": "run_child('sep','karaoke_sep.separate', model=...viperx..., segmentSize=256, device=cpu)",
+      "result": "pass",
+      "evidence": "viperxCPU seg 256 dev cpu ok True load 8.59 infer 129.78 total 148.4 audio 12.0 / Separation duration: 00:02:01"
+    },
+    {
+      "check": "A real (not simulated) out-of-memory failure on the card",
+      "command": "(would need another program to fill the VRAM)",
+      "result": "not_run",
+      "evidence": ""
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": 4583,
+    "secondsPerSongMinute": 72,
+    "details": {
+      "note": "Whole-card nvidia-smi figures. Baseline varied between 600 and 1200 MB during these runs because other agents' browser tests were using the card. secondsPerSongMinute = separate 38.4 + split_vocals 33.8 (128 s clip, A0).",
+      "separate": { "ownSegment1536": { "vramPeakMb": "3135-3403", "processMb": 2530 }, "segment512": { "vramPeakMb": 2025, "processMb": 1070 }, "segment256": { "vramPeakMb": 1315, "processMb": 706 }, "cpu": { "secondsPerSongMinute": 365 } },
+      "splitVocals": { "ownSegment1101": { "vramPeakMb": "4323-4583", "processMb": 3720 }, "segment512": { "vramPeakMb": 3369, "processMb": 2768 }, "segment256": { "vramPeakMb": 2941, "processMb": 2340 }, "smallerModelSegment256": { "vramPeakMb": 2658, "processMb": 1465 }, "smallerModelCpu": { "secondsPerSongMinute": 605 } }
+    }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "The separate ladder has no 'smaller model' rung: the first-choice vocal model (205 MB) is already the smallest of the three candidates in the brief, so after segment 256 (0.7 GB) the next rung is the processor.",
+      "workaround": "None needed; segment 256 needs so little memory that a smaller model would not help."
+    },
+    {
+      "severity": "medium",
+      "description": "The processor rungs are very slow on the i5-8400: about 6 minutes per minute of song for separation and about 10 for the backing split (with the smaller karaoke model; the first-choice one would be about twice that).",
+      "workaround": "KARAOKE_CPU_FALLBACK=off removes them: separation then ends in a retryable GPU_OOM error and the backing split degrades to backing: null. Progress events keep flowing during a processor run."
+    },
+    {
+      "severity": "low",
+      "description": "An unexplained crash of a GPU stage process (no error reported, no OOM text) is treated like out-of-memory and steps down the ladder. A genuine bug that kills the process natively would therefore show up as fallback warnings followed by a slower run rather than as an immediate error.",
+      "workaround": "The child's stderr is forwarded to the runner's stderr, so the cause is in the log."
+    },
+    {
+      "severity": "low",
+      "description": "Setting CUDA_VISIBLE_DEVICES to an empty string does nothing on Windows (the variable is removed), which left torch half-initialised.",
+      "workaround": "The CPU rung sets it to -1 and overrides torch.cuda.is_available(); verified by the CPU runs above."
+    }
+  ],
+  "unverified": [
+    "A genuine out-of-memory failure (all OOM tests use the hook or a stand-in child that prints torch's real error text)",
+    "Behaviour when Windows spills VRAM into shared system memory instead of failing (the need_mb pre-check is meant to avoid getting there)",
+    "Separation quality of any model on real music",
+    "The pytest GPU test for forced OOM (tests/test_run_gpu.py) had not been run when this report was written; it is run in milestone A5"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["A3 lyrics", "Phase 3: compare the alternative models (melband_roformer_big_beta6x, bs_roformer ep_317, karaoke gabox_v2) on real songs using KARAOKE_SEPARATE_MODEL / KARAOKE_SPLIT_MODEL"]
+}

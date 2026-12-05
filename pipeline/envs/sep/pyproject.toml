@@ -1,0 +1,43 @@
+# Pinned environment for the separation stages (separate, split_vocals) and pitch.
+# The GTX 1060 (Pascal, sm_61) is only supported by the cu126 wheel line: never change
+# the index, and never let anything upgrade torch.
+[project]
+name = "karaoke-sep-env"
+version = "0.1.0"
+description = "Karaoke pipeline: RoFormer separation and SwiftF0 pitch (GTX 1060 / cu126)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch==2.8.0+cu126",
+    "torchaudio==2.8.0+cu126",
+    # pulled in by onnx2torch; pinned so it is the CUDA build that matches torch
+    "torchvision==0.23.0+cu126",
+    "audio-separator[cpu]==0.49.1",
+    "swift-f0==0.3.0",
+    # audio-separator 0.49.1 imports audioread but no longer gets it through librosa 1.x
+    "audioread>=3.0",
+    "soundfile>=0.12",
+    "karaoke-stagekit",
+]
+
+[tool.uv]
+# This app only ever runs on the Windows PC with the GTX 1060; resolving for other
+# platforms fails on purpose-built pins (and would pull a different torch).
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+karaoke-stagekit = { path = "../../stagekit", editable = true }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["karaoke_sep"]

@@ -35,7 +35,15 @@ const serverEnv: Record<string, string> = {
   KARAOKE_FAKE_STEP_SEC: "0.15",
   PYTHONIOENCODING: "utf-8",
 };
-if (!useRealPipeline) serverEnv.KARAOKE_PIPELINE_CMD = fakePipeline;
+if (!useRealPipeline) {
+  serverEnv.KARAOKE_PIPELINE_CMD = fakePipeline;
+} else {
+  // The real pipeline needs the 9 GB of models that are already in <project>/data/models.
+  // A directory junction (no administrator rights needed) makes them appear inside the
+  // throw-away data directory, so the test never downloads them and never touches the real library.
+  const models = path.join(dataDir, "models");
+  if (!fs.existsSync(models)) fs.symlinkSync(path.join(root, "data", "models"), models, "junction");
+}
 
 export default defineConfig({
   testDir: ".",
