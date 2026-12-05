@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "time.pong",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": "cli_phone001",
+  "payload": {
+    "t0": 1765000000123.0,
+    "serverMs": 1765000000130
+  }
+}

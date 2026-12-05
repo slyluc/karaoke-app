@@ -1,0 +1,413 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "track.schema.json",
+  "$defs": {
+    "Audio": {
+      "additionalProperties": false,
+      "properties": {
+        "sampleRate": {
+          "const": 44100,
+          "default": 44100,
+          "type": "integer"
+        },
+        "channels": {
+          "const": 2,
+          "default": 2,
+          "type": "integer"
+        },
+        "loudnessLufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Integrated loudness of the original mix"
+        },
+        "stems": {
+          "$ref": "#/$defs/Stems"
+        }
+      },
+      "required": [
+        "stems"
+      ],
+      "title": "Audio",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "end": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "words": {
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end",
+        "text",
+        "words"
+      ],
+      "title": "Line",
+      "type": "object"
+    },
+    "Lyrics": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/LyricsStatus"
+        },
+        "source": {
+          "$ref": "#/$defs/LyricsSource"
+        },
+        "revision": {
+          "default": 0,
+          "description": "Incremented on every edit",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offsetMs": {
+          "default": 0,
+          "description": "User-set global shift applied at render time",
+          "type": "integer"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "source"
+      ],
+      "title": "Lyrics",
+      "type": "object"
+    },
+    "LyricsSource": {
+      "enum": [
+        "provided",
+        "lrclib",
+        "transcribed",
+        "none"
+      ],
+      "title": "LyricsSource",
+      "type": "string"
+    },
+    "LyricsStatus": {
+      "enum": [
+        "aligned",
+        "needs_review",
+        "none"
+      ],
+      "title": "LyricsStatus",
+      "type": "string"
+    },
+    "PipelineInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "stage -> model actually used",
+          "type": "object"
+        },
+        "stageSec": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "stage -> seconds taken",
+          "type": "object"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "PipelineInfo",
+      "type": "object"
+    },
+    "PitchRef": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "hopMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "path",
+        "hopMs"
+      ],
+      "title": "PitchRef",
+      "type": "object"
+    },
+    "Stem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Path relative to the track directory, forward slashes",
+          "type": "string"
+        },
+        "format": {
+          "const": "flac",
+          "default": "flac",
+          "type": "string"
+        },
+        "peakDb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sample peak in dBFS"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Stem",
+      "type": "object"
+    },
+    "Stems": {
+      "additionalProperties": false,
+      "properties": {
+        "instrumental": {
+          "$ref": "#/$defs/Stem"
+        },
+        "lead": {
+          "$ref": "#/$defs/Stem"
+        },
+        "backing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when the lead/backing split was skipped or failed"
+        }
+      },
+      "required": [
+        "instrumental",
+        "lead",
+        "backing"
+      ],
+      "title": "Stems",
+      "type": "object"
+    },
+    "TrackSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "youtube",
+            "upload"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "videoId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "filename": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TrackSource",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "description": "Seconds from the start of the stems",
+          "minimum": 0,
+          "type": "number"
+        },
+        "end": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "Word",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``track.json`` and the body of ``GET /api/tracks/{id}``.",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "default": 1,
+      "type": "integer"
+    },
+    "id": {
+      "pattern": "^trk_[0-9a-z]{12}$",
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "artist": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "durationSec": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "ISO 639-1, for example en or da"
+    },
+    "createdAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "thumbnail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Path relative to the track directory"
+    },
+    "source": {
+      "$ref": "#/$defs/TrackSource"
+    },
+    "audio": {
+      "$ref": "#/$defs/Audio"
+    },
+    "lyrics": {
+      "$ref": "#/$defs/Lyrics"
+    },
+    "pitch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PitchRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "pipeline": {
+      "$ref": "#/$defs/PipelineInfo"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "durationSec",
+    "createdAt",
+    "source",
+    "audio",
+    "lyrics"
+  ],
+  "title": "Track",
+  "type": "object"
+}

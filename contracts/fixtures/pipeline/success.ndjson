@@ -1,0 +1,37 @@
+{"event":"stage_start","stage":"ingest","index":1,"count":6}
+{"event":"progress","stage":"ingest","progress":0.25,"message":"ingest 25%"}
+{"event":"progress","stage":"ingest","progress":0.5,"message":"ingest 50%"}
+{"event":"progress","stage":"ingest","progress":0.75,"message":"ingest 75%"}
+{"event":"progress","stage":"ingest","progress":1.0,"message":null}
+{"event":"stage_done","stage":"ingest","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"separate","index":2,"count":6}
+{"event":"progress","stage":"separate","progress":0.25,"message":"separate 25%"}
+{"event":"progress","stage":"separate","progress":0.5,"message":"separate 50%"}
+{"event":"progress","stage":"separate","progress":0.75,"message":"separate 75%"}
+{"event":"progress","stage":"separate","progress":1.0,"message":null}
+{"event":"stage_done","stage":"separate","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"split_vocals","index":3,"count":6}
+{"event":"progress","stage":"split_vocals","progress":0.25,"message":"split_vocals 25%"}
+{"event":"progress","stage":"split_vocals","progress":0.5,"message":"split_vocals 50%"}
+{"event":"progress","stage":"split_vocals","progress":0.75,"message":"split_vocals 75%"}
+{"event":"progress","stage":"split_vocals","progress":1.0,"message":null}
+{"event":"stage_done","stage":"split_vocals","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"lyrics","index":4,"count":6}
+{"event":"progress","stage":"lyrics","progress":0.25,"message":"lyrics 25%"}
+{"event":"progress","stage":"lyrics","progress":0.5,"message":"lyrics 50%"}
+{"event":"progress","stage":"lyrics","progress":0.75,"message":"lyrics 75%"}
+{"event":"progress","stage":"lyrics","progress":1.0,"message":null}
+{"event":"stage_done","stage":"lyrics","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"pitch","index":5,"count":6}
+{"event":"progress","stage":"pitch","progress":0.25,"message":"pitch 25%"}
+{"event":"progress","stage":"pitch","progress":0.5,"message":"pitch 50%"}
+{"event":"progress","stage":"pitch","progress":0.75,"message":"pitch 75%"}
+{"event":"progress","stage":"pitch","progress":1.0,"message":null}
+{"event":"stage_done","stage":"pitch","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"finalize","index":6,"count":6}
+{"event":"progress","stage":"finalize","progress":0.25,"message":"finalize 25%"}
+{"event":"progress","stage":"finalize","progress":0.5,"message":"finalize 50%"}
+{"event":"progress","stage":"finalize","progress":0.75,"message":"finalize 75%"}
+{"event":"progress","stage":"finalize","progress":1.0,"message":null}
+{"event":"stage_done","stage":"finalize","seconds":1.0,"skipped":false}
+{"event":"done","trackId":"trk_fixture00001","manifest":"track.json"}

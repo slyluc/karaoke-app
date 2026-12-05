@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ws-envelope.schema.json",
+  "additionalProperties": false,
+  "description": "Every message the server delivers. ``from`` and ``ts`` are stamped by the server.",
+  "properties": {
+    "v": {
+      "const": 1,
+      "default": 1,
+      "type": "integer"
+    },
+    "type": {
+      "type": "string"
+    },
+    "ts": {
+      "description": "Server time in milliseconds since the Unix epoch",
+      "type": "integer"
+    },
+    "from": {
+      "description": "A clientId, or \"server\"",
+      "type": "string"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Recipient clientId, or null for a broadcast"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "type": "object"
+    }
+  },
+  "required": [
+    "type",
+    "ts",
+    "from"
+  ],
+  "title": "Envelope",
+  "type": "object"
+}

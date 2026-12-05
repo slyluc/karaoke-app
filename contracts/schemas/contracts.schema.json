@@ -1,0 +1,2591 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "karaoke-contracts.schema.json",
+  "title": "KaraokeContracts",
+  "description": "Every contract type of the karaoke app, version 1.0.0. Wire form (camelCase).",
+  "type": "object",
+  "$defs": {
+    "ApiError": {
+      "additionalProperties": false,
+      "description": "Body of every non-2xx REST response.",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ErrorInfo"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "ApiError",
+      "type": "object"
+    },
+    "Audio": {
+      "additionalProperties": false,
+      "properties": {
+        "sampleRate": {
+          "const": 44100,
+          "default": 44100,
+          "type": "integer"
+        },
+        "channels": {
+          "const": 2,
+          "default": 2,
+          "type": "integer"
+        },
+        "loudnessLufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Integrated loudness of the original mix"
+        },
+        "stems": {
+          "$ref": "#/$defs/Stems"
+        }
+      },
+      "required": [
+        "sampleRate",
+        "channels",
+        "loudnessLufs",
+        "stems"
+      ],
+      "title": "Audio",
+      "type": "object"
+    },
+    "CreateJobResponse": {
+      "additionalProperties": false,
+      "description": "``202`` with ``job`` for new work; ``200`` with ``existing_track_id`` when the video is already in the library.",
+      "properties": {
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Job"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "existingTrackId": {
+          "anyOf": [
+            {
+              "pattern": "^trk_[0-9a-z]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "job",
+        "existingTrackId"
+      ],
+      "title": "CreateJobResponse",
+      "type": "object"
+    },
+    "DoctorCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "ok",
+        "detail"
+      ],
+      "title": "DoctorCheck",
+      "type": "object"
+    },
+    "DoctorReport": {
+      "additionalProperties": false,
+      "description": "JSON printed by ``python -m karaoke_pipeline doctor``.",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GpuInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/DoctorCheck"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ok",
+        "gpu",
+        "checks"
+      ],
+      "title": "DoctorReport",
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "INVALID_URL",
+        "VIDEO_UNAVAILABLE",
+        "DOWNLOAD_FAILED",
+        "TOO_LONG",
+        "UNSUPPORTED_MEDIA",
+        "GPU_UNAVAILABLE",
+        "GPU_OOM",
+        "MODEL_DOWNLOAD_FAILED",
+        "NO_VOCALS_DETECTED",
+        "ALIGNMENT_FAILED",
+        "DISK_FULL",
+        "CANCELLED",
+        "INTERNAL",
+        "BAD_REQUEST",
+        "VALIDATION_ERROR",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "CONFLICT",
+        "UNKNOWN_TYPE",
+        "ROOM_FULL",
+        "NO_HOST",
+        "HOST_REPLACED",
+        "CLIENT_REPLACED"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "ErrorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retryable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "details": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "stage",
+        "retryable",
+        "details"
+      ],
+      "title": "ErrorInfo",
+      "type": "object"
+    },
+    "EvDone": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "done",
+          "default": "done",
+          "type": "string"
+        },
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "manifest": {
+          "default": "track.json",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "trackId",
+        "manifest"
+      ],
+      "title": "EvDone",
+      "type": "object"
+    },
+    "EvError": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "error",
+          "default": "error",
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "stage",
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "EvError",
+      "type": "object"
+    },
+    "EvProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "progress",
+          "default": "progress",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "progress": {
+          "description": "Progress within this stage",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "event",
+        "stage",
+        "progress",
+        "message"
+      ],
+      "title": "EvProgress",
+      "type": "object"
+    },
+    "EvStageDone": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "stage_done",
+          "default": "stage_done",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "seconds": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "skipped": {
+          "default": false,
+          "description": "True when a previous run's output was reused",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "stage",
+        "seconds",
+        "skipped"
+      ],
+      "title": "EvStageDone",
+      "type": "object"
+    },
+    "EvStageStart": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "stage_start",
+          "default": "stage_start",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "index": {
+          "description": "1-based position among the stages of this run",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event",
+        "stage",
+        "index",
+        "count"
+      ],
+      "title": "EvStageStart",
+      "type": "object"
+    },
+    "EvWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "warning",
+          "default": "warning",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "stage",
+        "code",
+        "message"
+      ],
+      "title": "EvWarning",
+      "type": "object"
+    },
+    "GpuInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "vramTotalMb": {
+          "type": "integer"
+        },
+        "vramFreeMb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "vramTotalMb",
+        "vramFreeMb"
+      ],
+      "title": "GpuInfo",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "degraded"
+          ],
+          "type": "string"
+        },
+        "contractsVersion": {
+          "default": "1.0.0",
+          "type": "string"
+        },
+        "serverVersion": {
+          "type": "string"
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GpuInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "diskFreeGb": {
+          "type": "number"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/PipelineHealth"
+        }
+      },
+      "required": [
+        "status",
+        "contractsVersion",
+        "serverVersion",
+        "gpu",
+        "diskFreeGb",
+        "pipeline"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "Hello": {
+      "additionalProperties": false,
+      "properties": {
+        "clientId": {
+          "pattern": "^cli_[0-9a-z]{8}$",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "serverMs": {
+          "type": "integer"
+        },
+        "contractsVersion": {
+          "default": "1.0.0",
+          "type": "string"
+        },
+        "iceServers": {
+          "items": {
+            "$ref": "#/$defs/IceServer"
+          },
+          "type": "array"
+        },
+        "room": {
+          "$ref": "#/$defs/RoomState"
+        }
+      },
+      "required": [
+        "clientId",
+        "role",
+        "name",
+        "color",
+        "serverMs",
+        "contractsVersion",
+        "iceServers",
+        "room"
+      ],
+      "title": "Hello",
+      "type": "object"
+    },
+    "IceCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "type": "string"
+        },
+        "sdpMid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sdpMLineIndex": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "usernameFragment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "candidate",
+        "sdpMid",
+        "sdpMLineIndex",
+        "usernameFragment"
+      ],
+      "title": "IceCandidate",
+      "type": "object"
+    },
+    "IceServer": {
+      "additionalProperties": false,
+      "properties": {
+        "urls": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "credential": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "urls",
+        "username",
+        "credential"
+      ],
+      "title": "IceServer",
+      "type": "object"
+    },
+    "Job": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^job_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/JobStatus"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "progress": {
+          "default": 0.0,
+          "description": "Overall progress of the whole job",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "request": {
+          "$ref": "#/$defs/JobRequest"
+        },
+        "trackId": {
+          "anyOf": [
+            {
+              "pattern": "^trk_[0-9a-z]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "stage",
+        "progress",
+        "message",
+        "request",
+        "trackId",
+        "error",
+        "createdAt",
+        "updatedAt"
+      ],
+      "title": "Job",
+      "type": "object"
+    },
+    "JobCompleted": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "pattern": "^job_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "job": {
+          "$ref": "#/$defs/Job"
+        }
+      },
+      "required": [
+        "jobId",
+        "trackId",
+        "job"
+      ],
+      "title": "JobCompleted",
+      "type": "object"
+    },
+    "JobFailed": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "pattern": "^job_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        "job": {
+          "$ref": "#/$defs/Job"
+        }
+      },
+      "required": [
+        "jobId",
+        "error",
+        "job"
+      ],
+      "title": "JobFailed",
+      "type": "object"
+    },
+    "JobList": {
+      "additionalProperties": false,
+      "properties": {
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/Job"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "jobs"
+      ],
+      "title": "JobList",
+      "type": "object"
+    },
+    "JobOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "splitBacking": {
+          "default": true,
+          "type": "boolean"
+        },
+        "pitch": {
+          "default": true,
+          "type": "boolean"
+        },
+        "useLrclib": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "splitBacking",
+        "pitch",
+        "useLrclib"
+      ],
+      "title": "JobOptions",
+      "type": "object"
+    },
+    "JobProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "jobId": {
+          "pattern": "^job_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "index": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "progress": {
+          "description": "Progress within the current stage",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "overall": {
+          "description": "Progress of the whole job",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "jobId",
+        "stage",
+        "index",
+        "count",
+        "progress",
+        "overall",
+        "message"
+      ],
+      "title": "JobProgress",
+      "type": "object"
+    },
+    "JobRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /api/jobs``.",
+      "properties": {
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "upload": "#/$defs/UploadSource",
+              "youtube": "#/$defs/YoutubeSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/YoutubeSource"
+            },
+            {
+              "$ref": "#/$defs/UploadSource"
+            }
+          ]
+        },
+        "lyricsText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pasted lyrics, one line per sung line"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 639-1; null means auto-detect"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected title"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected artist"
+        },
+        "options": {
+          "$ref": "#/$defs/JobOptions"
+        }
+      },
+      "required": [
+        "source",
+        "lyricsText",
+        "language",
+        "title",
+        "artist",
+        "options"
+      ],
+      "title": "JobRequest",
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    },
+    "JobUpdated": {
+      "additionalProperties": false,
+      "description": "Sent on status changes that are not completion or failure (queued, running, cancelled).",
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        }
+      },
+      "required": [
+        "job"
+      ],
+      "title": "JobUpdated",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "end": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "words": {
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end",
+        "text",
+        "words"
+      ],
+      "title": "Line",
+      "type": "object"
+    },
+    "Lyrics": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/LyricsStatus"
+        },
+        "source": {
+          "$ref": "#/$defs/LyricsSource"
+        },
+        "revision": {
+          "default": 0,
+          "description": "Incremented on every edit",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offsetMs": {
+          "default": 0,
+          "description": "User-set global shift applied at render time",
+          "type": "integer"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "source",
+        "revision",
+        "offsetMs",
+        "lines"
+      ],
+      "title": "Lyrics",
+      "type": "object"
+    },
+    "LyricsSource": {
+      "enum": [
+        "provided",
+        "lrclib",
+        "transcribed",
+        "none"
+      ],
+      "title": "LyricsSource",
+      "type": "string"
+    },
+    "LyricsStatus": {
+      "enum": [
+        "aligned",
+        "needs_review",
+        "none"
+      ],
+      "title": "LyricsStatus",
+      "type": "string"
+    },
+    "LyricsUpdate": {
+      "additionalProperties": false,
+      "description": "Body of ``PUT /api/tracks/{id}/lyrics``.",
+      "properties": {
+        "baseRevision": {
+          "description": "Revision the edit was based on; mismatch gives 409 CONFLICT",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offsetMs": {
+          "default": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "baseRevision",
+        "offsetMs",
+        "lines"
+      ],
+      "title": "LyricsUpdate",
+      "type": "object"
+    },
+    "MicChannel": {
+      "additionalProperties": false,
+      "properties": {
+        "gain": {
+          "default": 1.0,
+          "maximum": 2,
+          "minimum": 0,
+          "type": "number"
+        },
+        "muted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "reverb": {
+          "default": 0.2,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "gain",
+        "muted",
+        "reverb"
+      ],
+      "title": "MicChannel",
+      "type": "object"
+    },
+    "MicConstraints": {
+      "additionalProperties": false,
+      "description": "What ``track.getSettings()`` actually reports on the phone, not what was requested.",
+      "properties": {
+        "echoCancellation": {
+          "type": "boolean"
+        },
+        "noiseSuppression": {
+          "type": "boolean"
+        },
+        "autoGainControl": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "echoCancellation",
+        "noiseSuppression",
+        "autoGainControl"
+      ],
+      "title": "MicConstraints",
+      "type": "object"
+    },
+    "MicLevel": {
+      "additionalProperties": false,
+      "properties": {
+        "rms": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "peak": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "clipping": {
+          "default": false,
+          "type": "boolean"
+        },
+        "latencyMs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Receive-side buffering delay measured by the host"
+        }
+      },
+      "required": [
+        "rms",
+        "peak",
+        "clipping",
+        "latencyMs"
+      ],
+      "title": "MicLevel",
+      "type": "object"
+    },
+    "MicPanic": {
+      "additionalProperties": false,
+      "description": "No fields: mute every microphone now.",
+      "properties": {},
+      "title": "MicPanic",
+      "type": "object"
+    },
+    "MicStateMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/MicStatus"
+        },
+        "muted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "constraints": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MicConstraints"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "status",
+        "muted",
+        "constraints"
+      ],
+      "title": "MicStateMsg",
+      "type": "object"
+    },
+    "MicStatus": {
+      "enum": [
+        "off",
+        "connecting",
+        "live",
+        "score_only"
+      ],
+      "title": "MicStatus",
+      "type": "string"
+    },
+    "MixerCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "For example \"stems.backing\" or \"micMonitor\"",
+          "pattern": "^(stems\\.(instrumental|lead|backing)|master|micMonitor|micMaster|mics\\.cli_[0-9a-z]{8}\\.(gain|muted|reverb))$",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "value"
+      ],
+      "title": "MixerCommand",
+      "type": "object"
+    },
+    "MixerState": {
+      "additionalProperties": false,
+      "properties": {
+        "stems": {
+          "$ref": "#/$defs/StemGains"
+        },
+        "master": {
+          "default": 0.9,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "micMonitor": {
+          "default": true,
+          "description": "false = voices are not played through the speakers",
+          "type": "boolean"
+        },
+        "micMaster": {
+          "default": 0.8,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "mics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MicChannel"
+          },
+          "description": "Keyed by phone clientId",
+          "type": "object"
+        }
+      },
+      "required": [
+        "stems",
+        "master",
+        "micMonitor",
+        "micMaster",
+        "mics"
+      ],
+      "title": "MixerState",
+      "type": "object"
+    },
+    "PhoneInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "clientId": {
+          "pattern": "^cli_[0-9a-z]{8}$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "mic": {
+          "$ref": "#/$defs/MicStatus",
+          "default": "off"
+        },
+        "muted": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clientId",
+        "name",
+        "color",
+        "mic",
+        "muted"
+      ],
+      "title": "PhoneInfo",
+      "type": "object"
+    },
+    "PipelineHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "ok",
+        "detail"
+      ],
+      "title": "PipelineHealth",
+      "type": "object"
+    },
+    "PipelineInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "stage -> model actually used",
+          "type": "object"
+        },
+        "stageSec": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "stage -> seconds taken",
+          "type": "object"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "models",
+        "stageSec",
+        "warnings"
+      ],
+      "title": "PipelineInfo",
+      "type": "object"
+    },
+    "PipelineRequest": {
+      "additionalProperties": false,
+      "description": "The ``--request`` file the server writes for one pipeline run.",
+      "properties": {
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "job": {
+          "$ref": "#/$defs/JobRequest"
+        },
+        "uploadPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absolute path of the uploaded file"
+        },
+        "modelsDir": {
+          "description": "Absolute path of the model cache directory",
+          "type": "string"
+        },
+        "maxDurationSec": {
+          "default": 600,
+          "type": "integer"
+        },
+        "onlyStages": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Stage"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Restrict the run to these stages (used by re-align)"
+        }
+      },
+      "required": [
+        "trackId",
+        "job",
+        "uploadPath",
+        "modelsDir",
+        "maxDurationSec",
+        "onlyStages"
+      ],
+      "title": "PipelineRequest",
+      "type": "object"
+    },
+    "PitchData": {
+      "additionalProperties": false,
+      "description": "Contents of the file a ``PitchRef`` points to.",
+      "properties": {
+        "hopMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "f0": {
+          "description": "Fundamental frequency in Hz per hop; 0 means unvoiced",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hopMs",
+        "f0"
+      ],
+      "title": "PitchData",
+      "type": "object"
+    },
+    "PitchFrames": {
+      "additionalProperties": false,
+      "properties": {
+        "startServerMs": {
+          "description": "Server-synced time of the first frame",
+          "type": "number"
+        },
+        "hopMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "f0": {
+          "description": "Hz per frame; 0 means unvoiced",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "rms": {
+          "description": "Level per frame, same length as f0",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "startServerMs",
+        "hopMs",
+        "f0",
+        "rms"
+      ],
+      "title": "PitchFrames",
+      "type": "object"
+    },
+    "PitchRef": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "hopMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "path",
+        "hopMs"
+      ],
+      "title": "PitchRef",
+      "type": "object"
+    },
+    "PlaybackAction": {
+      "enum": [
+        "play",
+        "pause",
+        "seek",
+        "restart",
+        "next",
+        "stop"
+      ],
+      "title": "PlaybackAction",
+      "type": "string"
+    },
+    "PlaybackCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PlaybackAction"
+        },
+        "positionSec": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required for seek"
+        }
+      },
+      "required": [
+        "action",
+        "positionSec"
+      ],
+      "title": "PlaybackCommand",
+      "type": "object"
+    },
+    "PlaybackState": {
+      "additionalProperties": false,
+      "properties": {
+        "trackId": {
+          "anyOf": [
+            {
+              "pattern": "^trk_[0-9a-z]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "$ref": "#/$defs/PlaybackStatus"
+        },
+        "positionSec": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "atServerMs": {
+          "description": "Server time at which position_sec was true",
+          "type": "integer"
+        },
+        "rate": {
+          "default": 1.0,
+          "type": "number"
+        },
+        "lyricsRevision": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trackId",
+        "status",
+        "positionSec",
+        "atServerMs",
+        "rate",
+        "lyricsRevision"
+      ],
+      "title": "PlaybackState",
+      "type": "object"
+    },
+    "PlaybackStatus": {
+      "enum": [
+        "idle",
+        "loading",
+        "playing",
+        "paused",
+        "ended"
+      ],
+      "title": "PlaybackStatus",
+      "type": "string"
+    },
+    "QueueAction": {
+      "enum": [
+        "add",
+        "remove",
+        "move",
+        "clear"
+      ],
+      "title": "QueueAction",
+      "type": "string"
+    },
+    "QueueCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/QueueAction"
+        },
+        "trackId": {
+          "anyOf": [
+            {
+              "pattern": "^trk_[0-9a-z]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required for add"
+        },
+        "queueId": {
+          "anyOf": [
+            {
+              "pattern": "^q_[0-9a-z]{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required for remove and move"
+        },
+        "toIndex": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required for move"
+        }
+      },
+      "required": [
+        "action",
+        "trackId",
+        "queueId",
+        "toIndex"
+      ],
+      "title": "QueueCommand",
+      "type": "object"
+    },
+    "QueueItem": {
+      "additionalProperties": false,
+      "properties": {
+        "queueId": {
+          "pattern": "^q_[0-9a-z]{8}$",
+          "type": "string"
+        },
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "requestedBy": {
+          "description": "Display name of whoever added it",
+          "type": "string"
+        },
+        "requestedById": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "queueId",
+        "trackId",
+        "title",
+        "artist",
+        "requestedBy",
+        "requestedById"
+      ],
+      "title": "QueueItem",
+      "type": "object"
+    },
+    "QueueState": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/QueueItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "QueueState",
+      "type": "object"
+    },
+    "RealignRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /api/tracks/{id}/realign``.",
+      "properties": {
+        "lyricsText": {
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "lyricsText",
+        "language"
+      ],
+      "title": "RealignRequest",
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "host",
+        "phone"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "RoomState": {
+      "additionalProperties": false,
+      "properties": {
+        "hostConnected": {
+          "type": "boolean"
+        },
+        "hostEpoch": {
+          "description": "Increments every time a host joins. Phones re-offer their microphone when it changes.",
+          "type": "integer"
+        },
+        "maxMics": {
+          "type": "integer"
+        },
+        "phones": {
+          "items": {
+            "$ref": "#/$defs/PhoneInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hostConnected",
+        "hostEpoch",
+        "maxMics",
+        "phones"
+      ],
+      "title": "RoomState",
+      "type": "object"
+    },
+    "RtcAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "connId": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sdp": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connId",
+        "sdp"
+      ],
+      "title": "RtcAnswer",
+      "type": "object"
+    },
+    "RtcHangup": {
+      "additionalProperties": false,
+      "properties": {
+        "connId": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "null means every connection with this peer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connId",
+        "reason"
+      ],
+      "title": "RtcHangup",
+      "type": "object"
+    },
+    "RtcIce": {
+      "additionalProperties": false,
+      "properties": {
+        "connId": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IceCandidate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null marks the end of candidates"
+        }
+      },
+      "required": [
+        "connId",
+        "candidate"
+      ],
+      "title": "RtcIce",
+      "type": "object"
+    },
+    "RtcOffer": {
+      "additionalProperties": false,
+      "properties": {
+        "connId": {
+          "description": "Increments on every attempt by this phone",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sdp": {
+          "type": "string"
+        },
+        "iceRestart": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "connId",
+        "sdp",
+        "iceRestart"
+      ],
+      "title": "RtcOffer",
+      "type": "object"
+    },
+    "ScoreFinal": {
+      "additionalProperties": false,
+      "properties": {
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/ScoreResult"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "trackId",
+        "results"
+      ],
+      "title": "ScoreFinal",
+      "type": "object"
+    },
+    "ScoreResult": {
+      "additionalProperties": false,
+      "properties": {
+        "clientId": {
+          "pattern": "^cli_[0-9a-z]{8}$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "accuracyPct": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "rank": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clientId",
+        "name",
+        "total",
+        "accuracyPct",
+        "rank"
+      ],
+      "title": "ScoreResult",
+      "type": "object"
+    },
+    "ScoreUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "clientId": {
+          "pattern": "^cli_[0-9a-z]{8}$",
+          "type": "string"
+        },
+        "lineId": {
+          "type": "string"
+        },
+        "linePct": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "points": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "streak": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trackId",
+        "clientId",
+        "lineId",
+        "linePct",
+        "points",
+        "total",
+        "streak"
+      ],
+      "title": "ScoreUpdate",
+      "type": "object"
+    },
+    "SessionInfo": {
+      "additionalProperties": false,
+      "description": "``GET /api/session`` (loopback only): how phones join.",
+      "properties": {
+        "joinUrl": {
+          "type": "string"
+        },
+        "setupUrl": {
+          "type": "string"
+        },
+        "joinQrSvg": {
+          "type": "string"
+        },
+        "setupQrSvg": {
+          "type": "string"
+        },
+        "lanIp": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "setupPort": {
+          "type": "integer"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "joinUrl",
+        "setupUrl",
+        "joinQrSvg",
+        "setupQrSvg",
+        "lanIp",
+        "port",
+        "setupPort",
+        "token"
+      ],
+      "title": "SessionInfo",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "properties": {
+        "holdProcessingDuringPlayback": {
+          "default": false,
+          "type": "boolean"
+        },
+        "useLrclibByDefault": {
+          "default": false,
+          "type": "boolean"
+        },
+        "maxDurationSec": {
+          "default": 600,
+          "minimum": 30,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "holdProcessingDuringPlayback",
+        "useLrclibByDefault",
+        "maxDurationSec"
+      ],
+      "title": "Settings",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "separate",
+        "split_vocals",
+        "lyrics",
+        "pitch",
+        "finalize"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "Stem": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Path relative to the track directory, forward slashes",
+          "type": "string"
+        },
+        "format": {
+          "const": "flac",
+          "default": "flac",
+          "type": "string"
+        },
+        "peakDb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sample peak in dBFS"
+        }
+      },
+      "required": [
+        "path",
+        "format",
+        "peakDb"
+      ],
+      "title": "Stem",
+      "type": "object"
+    },
+    "StemGains": {
+      "additionalProperties": false,
+      "properties": {
+        "instrumental": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "lead": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "backing": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "instrumental",
+        "lead",
+        "backing"
+      ],
+      "title": "StemGains",
+      "type": "object"
+    },
+    "Stems": {
+      "additionalProperties": false,
+      "properties": {
+        "instrumental": {
+          "$ref": "#/$defs/Stem"
+        },
+        "lead": {
+          "$ref": "#/$defs/Stem"
+        },
+        "backing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when the lead/backing split was skipped or failed"
+        }
+      },
+      "required": [
+        "instrumental",
+        "lead",
+        "backing"
+      ],
+      "title": "Stems",
+      "type": "object"
+    },
+    "TimePing": {
+      "additionalProperties": false,
+      "properties": {
+        "t0": {
+          "description": "Client clock (ms) when the ping was sent",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t0"
+      ],
+      "title": "TimePing",
+      "type": "object"
+    },
+    "TimePong": {
+      "additionalProperties": false,
+      "properties": {
+        "t0": {
+          "type": "number"
+        },
+        "serverMs": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t0",
+        "serverMs"
+      ],
+      "title": "TimePong",
+      "type": "object"
+    },
+    "Track": {
+      "additionalProperties": false,
+      "description": "``track.json`` and the body of ``GET /api/tracks/{id}``.",
+      "properties": {
+        "schemaVersion": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "durationSec": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 639-1, for example en or da"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "thumbnail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path relative to the track directory"
+        },
+        "source": {
+          "$ref": "#/$defs/TrackSource"
+        },
+        "audio": {
+          "$ref": "#/$defs/Audio"
+        },
+        "lyrics": {
+          "$ref": "#/$defs/Lyrics"
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PitchRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pipeline": {
+          "$ref": "#/$defs/PipelineInfo"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "artist",
+        "durationSec",
+        "language",
+        "createdAt",
+        "thumbnail",
+        "source",
+        "audio",
+        "lyrics",
+        "pitch",
+        "pipeline"
+      ],
+      "title": "Track",
+      "type": "object"
+    },
+    "TrackList": {
+      "additionalProperties": false,
+      "properties": {
+        "tracks": {
+          "items": {
+            "$ref": "#/$defs/TrackSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "title": "TrackList",
+      "type": "object"
+    },
+    "TrackSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "youtube",
+            "upload"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "videoId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "filename": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "videoId",
+        "filename"
+      ],
+      "title": "TrackSource",
+      "type": "object"
+    },
+    "TrackSummary": {
+      "additionalProperties": false,
+      "description": "One row of ``GET /api/tracks``.",
+      "properties": {
+        "id": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "thumbnail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lyricsStatus": {
+          "$ref": "#/$defs/LyricsStatus"
+        },
+        "hasBacking": {
+          "type": "boolean"
+        },
+        "hasPitch": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "artist",
+        "durationSec",
+        "language",
+        "createdAt",
+        "thumbnail",
+        "lyricsStatus",
+        "hasBacking",
+        "hasPitch"
+      ],
+      "title": "TrackSummary",
+      "type": "object"
+    },
+    "TracksChanged": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "added",
+            "updated",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "trackId"
+      ],
+      "title": "TracksChanged",
+      "type": "object"
+    },
+    "UploadResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "uploadId": {
+          "pattern": "^upl_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uploadId",
+        "filename",
+        "sizeBytes"
+      ],
+      "title": "UploadResponse",
+      "type": "object"
+    },
+    "UploadSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "upload",
+          "default": "upload",
+          "type": "string"
+        },
+        "uploadId": {
+          "pattern": "^upl_[0-9a-z]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "uploadId"
+      ],
+      "title": "UploadSource",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "description": "Seconds from the start of the stems",
+          "minimum": 0,
+          "type": "number"
+        },
+        "end": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end",
+        "confidence"
+      ],
+      "title": "Word",
+      "type": "object"
+    },
+    "WsError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "replyTo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The message type that caused the error"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "replyTo"
+      ],
+      "title": "WsError",
+      "type": "object"
+    },
+    "YoutubeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "youtube",
+          "default": "youtube",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "title": "YoutubeSource",
+      "type": "object"
+    }
+  }
+}

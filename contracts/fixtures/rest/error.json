@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "no track trk_missing00001",
+    "stage": null,
+    "retryable": false,
+    "details": {}
+  }
+}

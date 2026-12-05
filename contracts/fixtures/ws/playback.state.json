@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "playback.state",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": null,
+  "payload": {
+    "trackId": "trk_demo00000001",
+    "status": "playing",
+    "positionSec": 12.18,
+    "atServerMs": 1765000000000,
+    "rate": 1.0,
+    "lyricsRevision": 0
+  }
+}

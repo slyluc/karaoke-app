@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "gpu": {
+    "name": "NVIDIA GeForce GTX 1060 6GB",
+    "vramTotalMb": 6144,
+    "vramFreeMb": 5300
+  },
+  "checks": [
+    {
+      "name": "torch sm_61",
+      "ok": true,
+      "detail": "2.8.0+cu126"
+    },
+    {
+      "name": "ffmpeg",
+      "ok": true,
+      "detail": null
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "status": "ok",
+  "contractsVersion": "1.0.0",
+  "serverVersion": "0.1.0",
+  "gpu": {
+    "name": "NVIDIA GeForce GTX 1060 6GB",
+    "vramTotalMb": 6144,
+    "vramFreeMb": 5300
+  },
+  "diskFreeGb": 72.5,
+  "pipeline": {
+    "ok": true,
+    "detail": null
+  }
+}

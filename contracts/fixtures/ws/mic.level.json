@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "type": "mic.level",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": "cli_phone001",
+  "payload": {
+    "rms": 0.12,
+    "peak": 0.48,
+    "clipping": false,
+    "latencyMs": 42.0
+  }
+}

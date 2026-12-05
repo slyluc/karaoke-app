@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "rtc.ice",
+  "ts": 1765000000000,
+  "from": "cli_phone001",
+  "to": "cli_host0001",
+  "payload": {
+    "connId": 1,
+    "candidate": {
+      "candidate": "candidate:1 1 udp 2122260223 192.168.1.42 54321 typ host",
+      "sdpMid": "0",
+      "sdpMLineIndex": 0,
+      "usernameFragment": "abcd"
+    }
+  }
+}

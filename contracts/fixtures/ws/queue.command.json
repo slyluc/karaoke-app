@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "type": "queue.command",
+  "ts": 1765000000000,
+  "from": "cli_phone001",
+  "to": null,
+  "payload": {
+    "action": "add",
+    "trackId": "trk_demo00000001",
+    "queueId": null,
+    "toIndex": null
+  }
+}

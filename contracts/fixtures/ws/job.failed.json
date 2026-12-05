@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "type": "job.failed",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "jobId": "job_demo00000001",
+    "error": {
+      "code": "VIDEO_UNAVAILABLE",
+      "message": "This video is not available.",
+      "stage": "ingest",
+      "retryable": false,
+      "details": {}
+    },
+    "job": {
+      "id": "job_demo00000001",
+      "status": "failed",
+      "stage": "ingest",
+      "progress": 0.24,
+      "message": "chunk 7 of 20",
+      "request": {
+        "source": {
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=demo0000001"
+        },
+        "lyricsText": null,
+        "language": null,
+        "title": null,
+        "artist": null,
+        "options": {
+          "splitBacking": true,
+          "pitch": true,
+          "useLrclib": false
+        }
+      },
+      "trackId": null,
+      "error": {
+        "code": "VIDEO_UNAVAILABLE",
+        "message": "This video is not available.",
+        "stage": "ingest",
+        "retryable": false,
+        "details": {}
+      },
+      "createdAt": "2026-12-05T12:00:00Z",
+      "updatedAt": "2026-12-05T12:00:00Z"
+    }
+  }
+}

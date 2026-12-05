@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "job.schema.json",
+  "$defs": {
+    "ErrorCode": {
+      "enum": [
+        "INVALID_URL",
+        "VIDEO_UNAVAILABLE",
+        "DOWNLOAD_FAILED",
+        "TOO_LONG",
+        "UNSUPPORTED_MEDIA",
+        "GPU_UNAVAILABLE",
+        "GPU_OOM",
+        "MODEL_DOWNLOAD_FAILED",
+        "NO_VOCALS_DETECTED",
+        "ALIGNMENT_FAILED",
+        "DISK_FULL",
+        "CANCELLED",
+        "INTERNAL",
+        "BAD_REQUEST",
+        "VALIDATION_ERROR",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "CONFLICT",
+        "UNKNOWN_TYPE",
+        "ROOM_FULL",
+        "NO_HOST",
+        "HOST_REPLACED",
+        "CLIENT_REPLACED"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "ErrorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retryable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "details": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorInfo",
+      "type": "object"
+    },
+    "JobOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "splitBacking": {
+          "default": true,
+          "type": "boolean"
+        },
+        "pitch": {
+          "default": true,
+          "type": "boolean"
+        },
+        "useLrclib": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "title": "JobOptions",
+      "type": "object"
+    },
+    "JobRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /api/jobs``.",
+      "properties": {
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "upload": "#/$defs/UploadSource",
+              "youtube": "#/$defs/YoutubeSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/YoutubeSource"
+            },
+            {
+              "$ref": "#/$defs/UploadSource"
+            }
+          ]
+        },
+        "lyricsText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pasted lyrics, one line per sung line"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 639-1; null means auto-detect"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected title"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected artist"
+        },
+        "options": {
+          "$ref": "#/$defs/JobOptions"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "JobRequest",
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "separate",
+        "split_vocals",
+        "lyrics",
+        "pitch",
+        "finalize"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "UploadSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "upload",
+          "default": "upload",
+          "type": "string"
+        },
+        "uploadId": {
+          "pattern": "^upl_[0-9a-z]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uploadId"
+      ],
+      "title": "UploadSource",
+      "type": "object"
+    },
+    "YoutubeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "youtube",
+          "default": "youtube",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "YoutubeSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^job_[0-9a-z]{12}$",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "progress": {
+      "default": 0.0,
+      "description": "Overall progress of the whole job",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "request": {
+      "$ref": "#/$defs/JobRequest"
+    },
+    "trackId": {
+      "anyOf": [
+        {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "createdAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "updatedAt": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "request",
+    "createdAt",
+    "updatedAt"
+  ],
+  "title": "Job",
+  "type": "object"
+}

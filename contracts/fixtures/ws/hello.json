@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "type": "hello",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": "cli_phone001",
+  "payload": {
+    "clientId": "cli_phone001",
+    "role": "phone",
+    "name": "Sam",
+    "color": "#ff5c8a",
+    "serverMs": 1765000000000,
+    "contractsVersion": "1.0.0",
+    "iceServers": [],
+    "room": {
+      "hostConnected": true,
+      "hostEpoch": 1,
+      "maxMics": 4,
+      "phones": [
+        {
+          "clientId": "cli_phone001",
+          "name": "Sam",
+          "color": "#ff5c8a",
+          "mic": "live",
+          "muted": false
+        }
+      ]
+    }
+  }
+}

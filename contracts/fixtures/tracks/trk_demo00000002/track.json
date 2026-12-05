@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "trk_demo00000002",
+  "title": "Demo: no lyrics, no backing stem",
+  "artist": null,
+  "durationSec": 8.0,
+  "language": null,
+  "createdAt": "2026-12-05T11:00:00Z",
+  "thumbnail": null,
+  "source": {
+    "kind": "youtube",
+    "url": "https://www.youtube.com/watch?v=demo0000002",
+    "videoId": "demo0000002",
+    "filename": null
+  },
+  "audio": {
+    "sampleRate": 44100,
+    "channels": 2,
+    "loudnessLufs": null,
+    "stems": {
+      "instrumental": {
+        "path": "stems/instrumental.flac",
+        "format": "flac",
+        "peakDb": -6.02
+      },
+      "lead": {
+        "path": "stems/lead.flac",
+        "format": "flac",
+        "peakDb": -6.02
+      },
+      "backing": null
+    }
+  },
+  "lyrics": {
+    "status": "none",
+    "source": "none",
+    "revision": 0,
+    "offsetMs": 0,
+    "lines": []
+  },
+  "pitch": null,
+  "pipeline": {
+    "models": {
+      "separate": "synthetic"
+    },
+    "stageSec": {},
+    "warnings": [
+      "BACKING_SPLIT_FAILED: lead and backing could not be separated.",
+      "ALIGNMENT_FAILED: no lyrics could be timed."
+    ]
+  }
+}

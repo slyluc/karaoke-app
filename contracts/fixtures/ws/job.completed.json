@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "type": "job.completed",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "jobId": "job_demo00000001",
+    "trackId": "trk_demo00000001",
+    "job": {
+      "id": "job_demo00000001",
+      "status": "completed",
+      "stage": null,
+      "progress": 1.0,
+      "message": null,
+      "request": {
+        "source": {
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=demo0000001"
+        },
+        "lyricsText": null,
+        "language": null,
+        "title": null,
+        "artist": null,
+        "options": {
+          "splitBacking": true,
+          "pitch": true,
+          "useLrclib": false
+        }
+      },
+      "trackId": "trk_demo00000001",
+      "error": null,
+      "createdAt": "2026-12-05T12:00:00Z",
+      "updatedAt": "2026-12-05T12:00:00Z"
+    }
+  }
+}

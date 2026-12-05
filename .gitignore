@@ -1,0 +1,21 @@
+# Runtime data (library, models, certificates, uploads, database)
+/data/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Local tooling
+.claude/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "job.progress",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "jobId": "job_demo00000001",
+    "stage": "separate",
+    "index": 2,
+    "count": 6,
+    "progress": 0.35,
+    "overall": 0.225,
+    "message": "chunk 7 of 20"
+  }
+}

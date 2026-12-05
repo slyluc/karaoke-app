@@ -1,0 +1,15 @@
+{
+  "name": "@karaoke/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript side of the karaoke contracts: generated types, event map and the typed hub client",
+  "scripts": {
+    "gen:ts": "json2ts -i schemas/contracts.schema.json -o ts/types.ts --unreachableDefinitions --bannerComment \"/* GENERATED from schemas/contracts.schema.json by `npm run gen:ts` - do not edit by hand. */\"",
+    "typecheck": "tsc -p ts/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "^15.0.4",
+    "typescript": "^5.6.3"
+  }
+}

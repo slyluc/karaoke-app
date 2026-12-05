@@ -1,0 +1,241 @@
+{
+  "hello": {
+    "payload": "Hello",
+    "senders": [
+      "server"
+    ],
+    "route": "direct",
+    "cached": false,
+    "droppable": false
+  },
+  "error": {
+    "payload": "WsError",
+    "senders": [
+      "server"
+    ],
+    "route": "direct",
+    "cached": false,
+    "droppable": false
+  },
+  "time.ping": {
+    "payload": "TimePing",
+    "senders": [
+      "host",
+      "phone"
+    ],
+    "route": "server",
+    "cached": false,
+    "droppable": false
+  },
+  "time.pong": {
+    "payload": "TimePong",
+    "senders": [
+      "server"
+    ],
+    "route": "direct",
+    "cached": false,
+    "droppable": false
+  },
+  "room.state": {
+    "payload": "RoomState",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "job.progress": {
+    "payload": "JobProgress",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "job.updated": {
+    "payload": "JobUpdated",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "job.completed": {
+    "payload": "JobCompleted",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "job.failed": {
+    "payload": "JobFailed",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "tracks.changed": {
+    "payload": "TracksChanged",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "playback.state": {
+    "payload": "PlaybackState",
+    "senders": [
+      "host"
+    ],
+    "route": "others",
+    "cached": true,
+    "droppable": false
+  },
+  "playback.command": {
+    "payload": "PlaybackCommand",
+    "senders": [
+      "phone"
+    ],
+    "route": "to_host",
+    "cached": false,
+    "droppable": false
+  },
+  "mixer.state": {
+    "payload": "MixerState",
+    "senders": [
+      "host"
+    ],
+    "route": "others",
+    "cached": true,
+    "droppable": false
+  },
+  "mixer.command": {
+    "payload": "MixerCommand",
+    "senders": [
+      "phone"
+    ],
+    "route": "to_host",
+    "cached": false,
+    "droppable": false
+  },
+  "queue.state": {
+    "payload": "QueueState",
+    "senders": [
+      "server"
+    ],
+    "route": "all",
+    "cached": false,
+    "droppable": false
+  },
+  "queue.command": {
+    "payload": "QueueCommand",
+    "senders": [
+      "host",
+      "phone"
+    ],
+    "route": "server",
+    "cached": false,
+    "droppable": false
+  },
+  "mic.state": {
+    "payload": "MicStateMsg",
+    "senders": [
+      "phone"
+    ],
+    "route": "others",
+    "cached": false,
+    "droppable": false
+  },
+  "mic.level": {
+    "payload": "MicLevel",
+    "senders": [
+      "host"
+    ],
+    "route": "to_phone",
+    "cached": false,
+    "droppable": true
+  },
+  "mic.panic": {
+    "payload": "MicPanic",
+    "senders": [
+      "phone"
+    ],
+    "route": "to_host",
+    "cached": false,
+    "droppable": false
+  },
+  "pitch.frames": {
+    "payload": "PitchFrames",
+    "senders": [
+      "phone"
+    ],
+    "route": "to_host",
+    "cached": false,
+    "droppable": true
+  },
+  "rtc.offer": {
+    "payload": "RtcOffer",
+    "senders": [
+      "phone"
+    ],
+    "route": "to_host",
+    "cached": false,
+    "droppable": false
+  },
+  "rtc.answer": {
+    "payload": "RtcAnswer",
+    "senders": [
+      "host"
+    ],
+    "route": "to_phone",
+    "cached": false,
+    "droppable": false
+  },
+  "rtc.ice": {
+    "payload": "RtcIce",
+    "senders": [
+      "host",
+      "phone"
+    ],
+    "route": "peer",
+    "cached": false,
+    "droppable": false
+  },
+  "rtc.hangup": {
+    "payload": "RtcHangup",
+    "senders": [
+      "host",
+      "phone",
+      "server"
+    ],
+    "route": "peer",
+    "cached": false,
+    "droppable": false
+  },
+  "score.update": {
+    "payload": "ScoreUpdate",
+    "senders": [
+      "host"
+    ],
+    "route": "others",
+    "cached": false,
+    "droppable": false
+  },
+  "score.final": {
+    "payload": "ScoreFinal",
+    "senders": [
+      "host"
+    ],
+    "route": "others",
+    "cached": false,
+    "droppable": false
+  }
+}

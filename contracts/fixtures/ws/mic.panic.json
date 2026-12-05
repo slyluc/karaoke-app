@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "type": "mic.panic",
+  "ts": 1765000000000,
+  "from": "cli_phone001",
+  "to": "cli_host0001",
+  "payload": {}
+}

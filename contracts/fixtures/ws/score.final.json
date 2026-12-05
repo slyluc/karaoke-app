@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "type": "score.final",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": null,
+  "payload": {
+    "trackId": "trk_demo00000001",
+    "results": [
+      {
+        "clientId": "cli_phone001",
+        "name": "Sam",
+        "total": 5200,
+        "accuracyPct": 0.76,
+        "rank": 1
+      }
+    ]
+  }
+}

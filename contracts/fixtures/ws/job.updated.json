@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "type": "job.updated",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "job": {
+      "id": "job_demo00000001",
+      "status": "running",
+      "stage": "separate",
+      "progress": 0.24,
+      "message": "chunk 7 of 20",
+      "request": {
+        "source": {
+          "kind": "youtube",
+          "url": "https://www.youtube.com/watch?v=demo0000001"
+        },
+        "lyricsText": null,
+        "language": null,
+        "title": null,
+        "artist": null,
+        "options": {
+          "splitBacking": true,
+          "pitch": true,
+          "useLrclib": false
+        }
+      },
+      "trackId": null,
+      "error": null,
+      "createdAt": "2026-12-05T12:00:00Z",
+      "updatedAt": "2026-12-05T12:00:00Z"
+    }
+  }
+}

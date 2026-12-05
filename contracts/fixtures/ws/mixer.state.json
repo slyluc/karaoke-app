@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "mixer.state",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": null,
+  "payload": {
+    "stems": {
+      "instrumental": 1.0,
+      "lead": 0.0,
+      "backing": 0.6
+    },
+    "master": 0.9,
+    "micMonitor": true,
+    "micMaster": 0.8,
+    "mics": {
+      "cli_phone001": {
+        "gain": 1.0,
+        "muted": false,
+        "reverb": 0.2
+      }
+    }
+  }
+}

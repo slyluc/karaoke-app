@@ -1,0 +1,10 @@
+{"event":"stage_start","stage":"ingest","index":1,"count":6}
+{"event":"progress","stage":"ingest","progress":0.25,"message":"ingest 25%"}
+{"event":"progress","stage":"ingest","progress":0.5,"message":"ingest 50%"}
+{"event":"progress","stage":"ingest","progress":0.75,"message":"ingest 75%"}
+{"event":"progress","stage":"ingest","progress":1.0,"message":null}
+{"event":"stage_done","stage":"ingest","seconds":1.0,"skipped":false}
+{"event":"stage_start","stage":"separate","index":2,"count":6}
+{"event":"progress","stage":"separate","progress":0.25,"message":"separate 25%"}
+{"event":"progress","stage":"separate","progress":0.5,"message":"separate 50%"}
+{"event":"error","stage":"separate","code":"GPU_OOM","message":"Ran out of GPU memory at every fallback step.","retryable":true}

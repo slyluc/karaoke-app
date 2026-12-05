@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pipeline-request.schema.json",
+  "$defs": {
+    "JobOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "splitBacking": {
+          "default": true,
+          "type": "boolean"
+        },
+        "pitch": {
+          "default": true,
+          "type": "boolean"
+        },
+        "useLrclib": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "title": "JobOptions",
+      "type": "object"
+    },
+    "JobRequest": {
+      "additionalProperties": false,
+      "description": "Body of ``POST /api/jobs``.",
+      "properties": {
+        "source": {
+          "discriminator": {
+            "mapping": {
+              "upload": "#/$defs/UploadSource",
+              "youtube": "#/$defs/YoutubeSource"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/YoutubeSource"
+            },
+            {
+              "$ref": "#/$defs/UploadSource"
+            }
+          ]
+        },
+        "lyricsText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pasted lyrics, one line per sung line"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 639-1; null means auto-detect"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected title"
+        },
+        "artist": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the detected artist"
+        },
+        "options": {
+          "$ref": "#/$defs/JobOptions"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "JobRequest",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "separate",
+        "split_vocals",
+        "lyrics",
+        "pitch",
+        "finalize"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "UploadSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "upload",
+          "default": "upload",
+          "type": "string"
+        },
+        "uploadId": {
+          "pattern": "^upl_[0-9a-z]{12}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "uploadId"
+      ],
+      "title": "UploadSource",
+      "type": "object"
+    },
+    "YoutubeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "youtube",
+          "default": "youtube",
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "YoutubeSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The ``--request`` file the server writes for one pipeline run.",
+  "properties": {
+    "trackId": {
+      "pattern": "^trk_[0-9a-z]{12}$",
+      "type": "string"
+    },
+    "job": {
+      "$ref": "#/$defs/JobRequest"
+    },
+    "uploadPath": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Absolute path of the uploaded file"
+    },
+    "modelsDir": {
+      "description": "Absolute path of the model cache directory",
+      "type": "string"
+    },
+    "maxDurationSec": {
+      "default": 600,
+      "type": "integer"
+    },
+    "onlyStages": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Stage"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Restrict the run to these stages (used by re-align)"
+    }
+  },
+  "required": [
+    "trackId",
+    "job",
+    "modelsDir"
+  ],
+  "title": "PipelineRequest",
+  "type": "object"
+}

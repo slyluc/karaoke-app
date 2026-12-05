@@ -1,0 +1,10 @@
+{
+  "joinUrl": "https://192.168.1.20:8443/m/?t=devtoken",
+  "setupUrl": "http://192.168.1.20:8080/setup",
+  "joinQrSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+  "setupQrSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+  "lanIp": "192.168.1.20",
+  "port": 8443,
+  "setupPort": 8080,
+  "token": "devtoken"
+}

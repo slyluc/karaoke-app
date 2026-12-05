@@ -1,0 +1,5 @@
+{
+  "holdProcessingDuringPlayback": false,
+  "useLrclibByDefault": false,
+  "maxDurationSec": 600
+}

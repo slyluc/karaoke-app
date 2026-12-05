@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "tracks.changed",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "reason": "added",
+    "trackId": "trk_demo00000001"
+  }
+}

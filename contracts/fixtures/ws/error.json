@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "error",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": "cli_phone001",
+  "payload": {
+    "code": "ROOM_FULL",
+    "message": "all 4 microphone slots are in use",
+    "replyTo": "rtc.offer"
+  }
+}

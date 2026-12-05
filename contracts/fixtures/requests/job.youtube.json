@@ -1,0 +1,15 @@
+{
+  "source": {
+    "kind": "youtube",
+    "url": "https://www.youtube.com/watch?v=demo0000001"
+  },
+  "lyricsText": null,
+  "language": null,
+  "title": null,
+  "artist": null,
+  "options": {
+    "splitBacking": true,
+    "pitch": true,
+    "useLrclib": false
+  }
+}

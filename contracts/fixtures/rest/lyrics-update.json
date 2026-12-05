@@ -1,0 +1,82 @@
+{
+  "baseRevision": 0,
+  "offsetMs": -40,
+  "lines": [
+    {
+      "id": "l1",
+      "start": 4.0,
+      "end": 5.95,
+      "text": "Testing one two three",
+      "words": [
+        {
+          "text": "Testing",
+          "start": 4.0,
+          "end": 4.45,
+          "confidence": 1.0
+        },
+        {
+          "text": "one",
+          "start": 4.5,
+          "end": 4.95,
+          "confidence": 1.0
+        },
+        {
+          "text": "two",
+          "start": 5.0,
+          "end": 5.45,
+          "confidence": 1.0
+        },
+        {
+          "text": "three",
+          "start": 5.5,
+          "end": 5.95,
+          "confidence": 1.0
+        }
+      ]
+    },
+    {
+      "id": "l2",
+      "start": 7.0,
+      "end": 9.2,
+      "text": "Every word should light on time",
+      "words": [
+        {
+          "text": "Every",
+          "start": 7.0,
+          "end": 7.45,
+          "confidence": 1.0
+        },
+        {
+          "text": "word",
+          "start": 7.5,
+          "end": 7.725,
+          "confidence": 1.0
+        },
+        {
+          "text": "should",
+          "start": 7.75,
+          "end": 7.975,
+          "confidence": 1.0
+        },
+        {
+          "text": "light",
+          "start": 8.0,
+          "end": 8.45,
+          "confidence": 1.0
+        },
+        {
+          "text": "on",
+          "start": 8.5,
+          "end": 8.725,
+          "confidence": 1.0
+        },
+        {
+          "text": "time",
+          "start": 8.75,
+          "end": 9.2,
+          "confidence": 1.0
+        }
+      ]
+    }
+  ]
+}

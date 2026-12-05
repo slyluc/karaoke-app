@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pipeline-event.schema.json",
+  "title": "PipelineEvent",
+  "$defs": {
+    "ErrorCode": {
+      "enum": [
+        "INVALID_URL",
+        "VIDEO_UNAVAILABLE",
+        "DOWNLOAD_FAILED",
+        "TOO_LONG",
+        "UNSUPPORTED_MEDIA",
+        "GPU_UNAVAILABLE",
+        "GPU_OOM",
+        "MODEL_DOWNLOAD_FAILED",
+        "NO_VOCALS_DETECTED",
+        "ALIGNMENT_FAILED",
+        "DISK_FULL",
+        "CANCELLED",
+        "INTERNAL",
+        "BAD_REQUEST",
+        "VALIDATION_ERROR",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "CONFLICT",
+        "UNKNOWN_TYPE",
+        "ROOM_FULL",
+        "NO_HOST",
+        "HOST_REPLACED",
+        "CLIENT_REPLACED"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "EvDone": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "done",
+          "default": "done",
+          "type": "string"
+        },
+        "trackId": {
+          "pattern": "^trk_[0-9a-z]{12}$",
+          "type": "string"
+        },
+        "manifest": {
+          "default": "track.json",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trackId"
+      ],
+      "title": "EvDone",
+      "type": "object"
+    },
+    "EvError": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "error",
+          "default": "error",
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "EvError",
+      "type": "object"
+    },
+    "EvProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "progress",
+          "default": "progress",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "progress": {
+          "description": "Progress within this stage",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "stage",
+        "progress"
+      ],
+      "title": "EvProgress",
+      "type": "object"
+    },
+    "EvStageDone": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "stage_done",
+          "default": "stage_done",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "seconds": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "skipped": {
+          "default": false,
+          "description": "True when a previous run's output was reused",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stage",
+        "seconds"
+      ],
+      "title": "EvStageDone",
+      "type": "object"
+    },
+    "EvStageStart": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "stage_start",
+          "default": "stage_start",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "index": {
+          "description": "1-based position among the stages of this run",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage",
+        "index",
+        "count"
+      ],
+      "title": "EvStageStart",
+      "type": "object"
+    },
+    "EvWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "warning",
+          "default": "warning",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "code",
+        "message"
+      ],
+      "title": "EvWarning",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "separate",
+        "split_vocals",
+        "lyrics",
+        "pitch",
+        "finalize"
+      ],
+      "title": "Stage",
+      "type": "string"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "done": "#/$defs/EvDone",
+      "error": "#/$defs/EvError",
+      "progress": "#/$defs/EvProgress",
+      "stage_done": "#/$defs/EvStageDone",
+      "stage_start": "#/$defs/EvStageStart",
+      "warning": "#/$defs/EvWarning"
+    },
+    "propertyName": "event"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/EvStageStart"
+    },
+    {
+      "$ref": "#/$defs/EvProgress"
+    },
+    {
+      "$ref": "#/$defs/EvWarning"
+    },
+    {
+      "$ref": "#/$defs/EvStageDone"
+    },
+    {
+      "$ref": "#/$defs/EvDone"
+    },
+    {
+      "$ref": "#/$defs/EvError"
+    }
+  ]
+}

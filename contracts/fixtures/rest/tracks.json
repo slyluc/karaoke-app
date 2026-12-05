@@ -1,0 +1,28 @@
+{
+  "tracks": [
+    {
+      "id": "trk_demo00000001",
+      "title": "Demo song (synthetic)",
+      "artist": "The Test Tones",
+      "durationSec": 32.0,
+      "language": "en",
+      "createdAt": "2026-12-05T12:00:00Z",
+      "thumbnail": null,
+      "lyricsStatus": "aligned",
+      "hasBacking": true,
+      "hasPitch": true
+    },
+    {
+      "id": "trk_demo00000002",
+      "title": "Demo: no lyrics, no backing stem",
+      "artist": null,
+      "durationSec": 8.0,
+      "language": null,
+      "createdAt": "2026-12-05T11:00:00Z",
+      "thumbnail": null,
+      "lyricsStatus": "none",
+      "hasBacking": false,
+      "hasPitch": false
+    }
+  ]
+}

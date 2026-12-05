@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "score.update",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": null,
+  "payload": {
+    "trackId": "trk_demo00000001",
+    "clientId": "cli_phone001",
+    "lineId": "l3",
+    "linePct": 0.82,
+    "points": 820,
+    "total": 2450,
+    "streak": 3
+  }
+}

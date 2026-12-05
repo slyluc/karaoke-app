@@ -1,0 +1,2 @@
+{"event":"stage_start","stage":"ingest","index":1,"count":6}
+{"event":"error","stage":"ingest","code":"VIDEO_UNAVAILABLE","message":"This video is not available.","retryable":false}

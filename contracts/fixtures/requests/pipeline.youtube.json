@@ -1,0 +1,22 @@
+{
+  "trackId": "trk_fixture00001",
+  "job": {
+    "source": {
+      "kind": "youtube",
+      "url": "https://www.youtube.com/watch?v=demo0000001"
+    },
+    "lyricsText": null,
+    "language": null,
+    "title": null,
+    "artist": null,
+    "options": {
+      "splitBacking": true,
+      "pitch": true,
+      "useLrclib": false
+    }
+  },
+  "uploadPath": null,
+  "modelsDir": "C:/karaoke/data/models",
+  "maxDurationSec": 600,
+  "onlyStages": null
+}

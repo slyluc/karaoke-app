@@ -1,0 +1,39 @@
+{
+  "handoffVersion": 1,
+  "agent": "A",
+  "module": "pipeline",
+  "milestone": "A2",
+  "status": "complete | partial | blocked",
+  "contractsVersion": "1.0.0",
+  "summary": "Two or three sentences: what now works.",
+  "deliverables": [
+    { "path": "pipeline/karaoke_pipeline/stages/separate.py", "description": "Vocal/instrumental separation stage" }
+  ],
+  "entrypoints": [
+    { "kind": "cli | http | ws | page", "name": "run", "invoke": "uv run --project pipeline python -m karaoke_pipeline run ...", "description": "Full pipeline" }
+  ],
+  "exposed": {
+    "http": [{ "method": "GET", "path": "/api/tracks", "response": "TrackList" }],
+    "wsEmits": ["job.progress"],
+    "wsConsumes": ["queue.command"],
+    "cli": ["run", "doctor"]
+  },
+  "dependencies": {
+    "runtime": ["package==version"],
+    "system": ["ffmpeg on PATH", "NVIDIA driver"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_DATA_DIR"]
+  },
+  "verification": [
+    { "check": "Track manifest validates", "command": "...", "result": "pass | fail | not_run", "evidence": "one line of real output" }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [],
+  "contractChangeRequests": [
+    { "schema": "track", "change": "...", "reason": "...", "impact": "which agents are affected" }
+  ],
+  "knownIssues": [{ "severity": "low | medium | high", "description": "...", "workaround": "..." }],
+  "unverified": ["anything assumed but not actually run"],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["..."]
+}

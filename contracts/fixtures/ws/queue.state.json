@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "type": "queue.state",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": null,
+  "payload": {
+    "items": [
+      {
+        "queueId": "q_demo0001",
+        "trackId": "trk_demo00000001",
+        "title": "Demo song (synthetic)",
+        "artist": "The Test Tones",
+        "requestedBy": "Sam",
+        "requestedById": "cli_phone001"
+      }
+    ]
+  }
+}

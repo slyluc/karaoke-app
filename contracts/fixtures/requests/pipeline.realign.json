@@ -1,0 +1,25 @@
+{
+  "trackId": "trk_demo00000001",
+  "job": {
+    "source": {
+      "kind": "upload",
+      "uploadId": "upl_demo00000001"
+    },
+    "lyricsText": "Testing one two three\nEvery word should light on time\nBacking voices join in here\nSinging softly side by side\nAfter the break we sing again\nSlide the faders hear them change\nThis is the final line",
+    "language": "en",
+    "title": "Demo song (synthetic)",
+    "artist": "The Test Tones",
+    "options": {
+      "splitBacking": true,
+      "pitch": true,
+      "useLrclib": false
+    }
+  },
+  "uploadPath": null,
+  "modelsDir": "C:/karaoke/data/models",
+  "maxDurationSec": 600,
+  "onlyStages": [
+    "lyrics",
+    "finalize"
+  ]
+}

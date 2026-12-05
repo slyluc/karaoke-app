@@ -1,0 +1,32 @@
+{
+  "id": "job_demo00000002",
+  "status": "failed",
+  "stage": "separate",
+  "progress": 0.24,
+  "message": null,
+  "request": {
+    "source": {
+      "kind": "youtube",
+      "url": "https://www.youtube.com/watch?v=demo0000001"
+    },
+    "lyricsText": null,
+    "language": null,
+    "title": null,
+    "artist": null,
+    "options": {
+      "splitBacking": true,
+      "pitch": true,
+      "useLrclib": false
+    }
+  },
+  "trackId": null,
+  "error": {
+    "code": "GPU_OOM",
+    "message": "Ran out of GPU memory at every fallback step.",
+    "stage": "separate",
+    "retryable": true,
+    "details": {}
+  },
+  "createdAt": "2026-12-05T12:00:00Z",
+  "updatedAt": "2026-12-05T12:00:00Z"
+}

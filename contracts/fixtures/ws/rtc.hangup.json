@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "rtc.hangup",
+  "ts": 1765000000000,
+  "from": "server",
+  "to": "cli_phone001",
+  "payload": {
+    "connId": null,
+    "reason": "host_left"
+  }
+}

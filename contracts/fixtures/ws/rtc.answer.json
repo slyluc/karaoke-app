@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "rtc.answer",
+  "ts": 1765000000000,
+  "from": "cli_host0001",
+  "to": "cli_phone001",
+  "payload": {
+    "connId": 1,
+    "sdp": "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=ptime:10\r\n"
+  }
+}
