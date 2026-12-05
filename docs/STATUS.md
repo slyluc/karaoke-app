@@ -41,12 +41,24 @@ To continue an agent that stopped: in the orchestrator session that started it, 
 - [x] Reports of B, C, D reviewed and each module's tests re-run by the orchestrator; committed (`901dbdd`)
 - [x] Contract fixes from the agents applied (v1.0.1: hub client reconnect bug and close codes, fake pipeline video id and re-align, standalone QR SVG, clarifications in `contracts/README.md` section 8). No wire change. Contracts 26 tests, server 126, player 113, mobile 169 all pass against them
 - [x] Real server + built host page + built phone page together: `tests/integration` (Playwright, real server on loopback ports 18080/18443, fake pipeline). 8 checks pass: session, job processing, de-duplication, playback with timed lyrics, phone joins over HTTPS as a live microphone, remote control round trip, queueing from the phone, host reload recovery. Run with `cd tests/integration && npx playwright test`
-- [ ] Agent A finishes (A5), report reviewed, pipeline tests re-run
-- [ ] Real server + real pipeline: an uploaded file end to end (`KARAOKE_PIPELINE=real npx playwright test` once `real-pipeline.spec.ts` exists)
-- [ ] `scripts/setup.ps1` and `scripts/run.ps1`
-- [ ] With the user: firewall question, certificate on a real iPhone and Android phone, first real YouTube link, mouth-to-speaker delay
+- [x] Agent A finished (A0–A5); orchestrator re-ran its non-GPU suite (154 passed) and committed it (`a3af9b6`)
+- [x] Real server + real pipeline on the GPU: `cd tests/integration && KARAOKE_PIPELINE=real npx playwright test`. A 32 s text-to-speech clip uploaded on the karaoke screen took 129 s, used all first-choice models with no fallback, aligned all six pasted lines, validated, and played with timed lyrics
+- [x] `scripts/setup.ps1` (run end to end, exit 0), `scripts/run.ps1` (started with `-LocalOnly`, all pages answered, stopped), `scripts/update-ytdlp.ps1` (written, not run)
+- [x] Contracts v1.1.0: `MicConstraints` fields may be null. Tag `v0.1.0` marks this integrated state
+- [ ] **With the user** (nothing else is left in this phase): answer the Windows firewall question on the first normal start (or run `server/tools/allow-firewall.ps1` as administrator); install the certificate on a real iPhone and Android phone via the setup page; process a first real YouTube link; listen to the separation and the lyric timing on a real song; measure mouth-to-speaker delay
 
-**Phase 3 — Hardening and extras: not started**
+Never yet verified, on any machine: a real song, a real YouTube download, a real phone, sound through loudspeakers, a real feedback loop, the all-interfaces bind.
+
+**Phase 3 — Extras: launched 2026-12-05 (two agents, each in its own git worktree so the main checkout stays stable for the user's testing)**
+
+| Agent | Label | Scope | Brief | Progress file (inside its worktree) | Done when |
+|---|---|---|---|---|---|
+| C | `Agent C phase 3: editor and scoring` | Lyric editor (C7), scoring on the host (C8) | `docs/briefs/C7-player-extras.md` | `handoffs/C-phase3-progress.md` | `handoffs/C-C8.json` exists on its branch |
+| D | `Agent D phase 3: pitch, lyrics, scores` | Pitch detection + score-only fallback (D6), lyrics and scores on the phone (D7) | `docs/briefs/D6-mobile-extras.md` | `handoffs/D-phase3-progress.md` | `handoffs/D-D7.json` exists on its branch |
+
+Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
+
+Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).
 
 **Phase 4 — Acceptance with the user's phones: not started**
 

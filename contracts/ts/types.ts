@@ -519,13 +519,15 @@ export interface MicChannel {
 /**
  * What ``track.getSettings()`` actually reports on the phone, not what was requested.
  *
+ * ``null`` means the browser did not report that setting (Safari reports only echo cancellation).
+ *
  * This interface was referenced by `KaraokeContracts`'s JSON-Schema
  * via the `definition` "MicConstraints".
  */
 export interface MicConstraints {
-  echoCancellation: boolean;
-  noiseSuppression: boolean;
-  autoGainControl: boolean;
+  echoCancellation: boolean | null;
+  noiseSuppression: boolean | null;
+  autoGainControl: boolean | null;
 }
 /**
  * This interface was referenced by `KaraokeContracts`'s JSON-Schema

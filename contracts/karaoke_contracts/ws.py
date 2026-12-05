@@ -255,11 +255,14 @@ class QueueCommand(Model):
 
 
 class MicConstraints(Model):
-    """What ``track.getSettings()`` actually reports on the phone, not what was requested."""
+    """What ``track.getSettings()`` actually reports on the phone, not what was requested.
 
-    echo_cancellation: bool
-    noise_suppression: bool
-    auto_gain_control: bool
+    ``null`` means the browser did not report that setting (Safari reports only echo cancellation).
+    """
+
+    echo_cancellation: bool | None
+    noise_suppression: bool | None
+    auto_gain_control: bool | None
 
 
 class MicStateMsg(Model):

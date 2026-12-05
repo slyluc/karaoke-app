@@ -1116,16 +1116,37 @@
     },
     "MicConstraints": {
       "additionalProperties": false,
-      "description": "What ``track.getSettings()`` actually reports on the phone, not what was requested.",
+      "description": "What ``track.getSettings()`` actually reports on the phone, not what was requested.\n\n``null`` means the browser did not report that setting (Safari reports only echo cancellation).",
       "properties": {
         "echoCancellation": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "noiseSuppression": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "autoGainControl": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

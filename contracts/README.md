@@ -295,7 +295,7 @@ No wire format changed. These are fixes to the helpers and answers to questions 
 - Phone-side behaviour that goes beyond section 5 and is accepted: `connId` keeps increasing across page reloads (remembered per `clientId`); a fresh offer that has not connected after 12 s counts as failed; failed fresh attempts are spaced 0 / 2 / 4 / 8 / 15 s; a hangup and the `room.state` that follows it are merged into one new offer.
 - Host behaviour at the edges: `play` with no track loaded starts the first song in the queue, if there is one. `next` with an empty queue ends the current song (`status: "ended"`). The host publishes `playback.state` after every command, changed or not.
 
-**Still open** (not changed yet, because it alters a type): `MicConstraints` fields should allow `null` for browsers that do not report a value. Until then a phone fills an unreported value from the echo-cancellation setting.
+**v1.1.0** (one type relaxed, older messages stay valid): the three `MicConstraints` fields may be `null`, meaning the browser did not report that setting. A phone must send `null` rather than guess.
 
 ## 9. Development ports
 
