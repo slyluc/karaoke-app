@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -97,8 +98,28 @@ def iter_events(request: PipelineRequest, scenario: str = "success") -> Iterator
     yield EvDone(track_id=request.track_id)
 
 
+_VIDEO_ID_RE = re.compile(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([0-9A-Za-z_-]{11})(?![0-9A-Za-z_-])")
+
+
+def _write_manifest(track: Track, workdir: Path) -> None:
+    tmp = workdir / "track.json.tmp"
+    tmp.write_text(track.to_json_str(indent=2), encoding="utf-8")
+    os.replace(tmp, workdir / "track.json")
+
+
 def materialize_track(request: PipelineRequest, workdir: Path, *, warnings: list[str] | None = None) -> Track:
-    """Copy the demo fixture into ``workdir`` as if the pipeline had produced it."""
+    """Copy the demo fixture into ``workdir`` as if the pipeline had produced it.
+
+    A partial run (``only_stages``, used by re-align) on a directory that already holds a
+    track only bumps ``lyrics.revision``, as the real pipeline does.
+    """
+    existing = workdir / "track.json"
+    if request.only_stages is not None and existing.is_file():
+        track = Track.model_validate_json(existing.read_text(encoding="utf-8"))
+        track.lyrics.revision += 1
+        _write_manifest(track, workdir)
+        return track
+
     source_dir = fixture_track_dir(DEMO_TRACK_ID)
     workdir.mkdir(parents=True, exist_ok=True)
     for item in source_dir.iterdir():
@@ -113,7 +134,8 @@ def materialize_track(request: PipelineRequest, workdir: Path, *, warnings: list
     track.id = request.track_id
     track.created_at = datetime.now(timezone.utc)
     if job.source.kind == "youtube":
-        track.source = TrackSource(kind="youtube", url=job.source.url, video_id=None)
+        match = _VIDEO_ID_RE.search(job.source.url)
+        track.source = TrackSource(kind="youtube", url=job.source.url, video_id=match.group(1) if match else None)
         track.title = job.title or "Demo song (fake pipeline)"
     else:
         name = Path(request.upload_path).name if request.upload_path else None
@@ -126,10 +148,7 @@ def materialize_track(request: PipelineRequest, workdir: Path, *, warnings: list
         track.pitch = None
     track.pipeline.models = {"separate": "fake", "split_vocals": "fake", "lyrics": "fake"}
     track.pipeline.warnings = list(warnings or [])
-
-    tmp = workdir / "track.json.tmp"
-    tmp.write_text(track.to_json_str(indent=2), encoding="utf-8")
-    os.replace(tmp, workdir / "track.json")
+    _write_manifest(track, workdir)
     return track
 
 

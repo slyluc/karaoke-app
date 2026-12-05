@@ -458,6 +458,34 @@ def test_fake_pipeline_failures(tmp_path: Path) -> None:
         m.parse_pipeline_event(crash.stdout.splitlines()[-1])
 
 
+def test_fake_pipeline_sets_video_id_and_realign_keeps_the_track(tmp_path: Path) -> None:
+    from karaoke_contracts.fake_pipeline import materialize_track
+
+    request = m.PipelineRequest(
+        track_id="trk_fixture00003",
+        job=m.JobRequest(source=m.YoutubeSource(url="https://www.youtube.com/watch?v=abcDEF12_-x&t=10")),
+        models_dir=str(tmp_path / "models"),
+    )
+    first = materialize_track(request, tmp_path / "t")
+    assert first.source.video_id == "abcDEF12_-x" and first.lyrics.revision == 0
+    for url, expected in (("https://youtu.be/abcDEF12_-x", "abcDEF12_-x"), ("https://example.invalid/x", None)):
+        request.job.source.url = url
+        assert materialize_track(request, tmp_path / "other").source.video_id == expected
+
+    # A re-align run changes only the lyrics revision of the track that is already there.
+    edited = first.model_copy(update={"title": "Edited by the user"})
+    (tmp_path / "t" / "track.json").write_text(edited.to_json_str(), encoding="utf-8")
+    request.only_stages = [m.Stage.LYRICS, m.Stage.FINALIZE]
+    again = materialize_track(request, tmp_path / "t")
+    assert again.title == "Edited by the user" and again.lyrics.revision == 1
+    assert load_track(tmp_path / "t").lyrics.revision == 1
+
+
+def test_mock_hub_qr_is_a_standalone_svg(client: Any) -> None:
+    svg = client.get("/api/session").json()["joinQrSvg"]
+    assert svg.lstrip().startswith("<svg") and 'xmlns="http://www.w3.org/2000/svg"' in svg and "viewBox" in svg
+
+
 def test_fake_pipeline_doctor() -> None:
     result = subprocess.run([sys.executable, "-m", "karaoke_contracts.fake_pipeline", "doctor"], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0

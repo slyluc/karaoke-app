@@ -1,0 +1,13 @@
+{
+  "name": "karaoke-integration-tests",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests of the real server with the built host page and phone page",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.10.0"
+  }
+}

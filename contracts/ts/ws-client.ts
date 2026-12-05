@@ -47,6 +47,8 @@ const SYNC_INTERVAL_MS = 30_000;
 const SYNC_KEEP = 8;
 /** Server errors after which reconnecting would only fight a newer connection. */
 const FATAL_CODES = new Set(["HOST_REPLACED", "CLIENT_REPLACED", "UNAUTHORIZED"]);
+/** WebSocket close codes after which reconnecting cannot succeed, and the error code each stands for. */
+const FATAL_CLOSE_CODES: Record<number, string> = { 4400: "BAD_REQUEST", 4401: "UNAUTHORIZED", 4403: "FORBIDDEN" };
 
 /** The hub URL for the page's own origin (`ws://` or `wss://` + host + `/ws`). */
 export function hubUrl(origin: { protocol: string; host: string } = window.location): string {
@@ -60,6 +62,8 @@ export class HubClient<R extends Role = Role> {
   clientId: string | null;
   /** Why the client stopped for good (a fatal server error code), if it did. */
   fatalCode: string | null = null;
+  /** Close code of the most recent socket close, or null if none was reported. */
+  lastCloseCode: number | null = null;
 
   private readonly opts: HubClientOptions<R>;
   private readonly WS: typeof WebSocket;
@@ -87,6 +91,11 @@ export class HubClient<R extends Role = Role> {
   connect(): void {
     this.wantOpen = true;
     this.fatalCode = null;
+    // A pending automatic reconnect would otherwise open a second socket next to this one.
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.socket) return;
     this.open();
   }
@@ -156,10 +165,13 @@ export class HubClient<R extends Role = Role> {
     const socket = new this.WS(`${this.opts.url}?${params.toString()}`);
     this.socket = socket;
     socket.onmessage = (event) => this.handleMessage(event.data);
-    socket.onclose = () => {
+    socket.onclose = (event?: { code?: number }) => {
       if (this.socket !== socket) return;
       this.socket = null;
       this.clearTimers();
+      this.lastCloseCode = typeof event?.code === "number" ? event.code : null;
+      const fatal = this.lastCloseCode !== null ? FATAL_CLOSE_CODES[this.lastCloseCode] : undefined;
+      if (fatal && !this.fatalCode) this.fatalCode = fatal;
       if (this.wantOpen && this.opts.reconnect !== false && !this.fatalCode) {
         this.scheduleReconnect();
       } else {
@@ -179,7 +191,7 @@ export class HubClient<R extends Role = Role> {
     this.setStatus("reconnecting");
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.wantOpen) this.open();
+      if (this.wantOpen && !this.socket) this.open();
     }, delay);
   }
 

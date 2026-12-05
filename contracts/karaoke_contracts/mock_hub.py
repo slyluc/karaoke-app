@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import io
 import json
 import shutil
 import tempfile
@@ -395,7 +396,10 @@ def _qr(text: str) -> str:
         import segno
     except ImportError:  # pragma: no cover - optional
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ccc"/></svg>'
-    return segno.make(text, error="m").svg_inline(scale=4, border=2)
+    # Standalone SVG (xmlns + viewBox) so a page can inline it or use it as an image source.
+    buffer = io.BytesIO()
+    segno.make(text, error="m").save(buffer, kind="svg", scale=4, border=2, xmldecl=False, svgns=True, omitsize=True)
+    return buffer.getvalue().decode("utf-8")
 
 
 def main(argv: list[str] | None = None) -> None:

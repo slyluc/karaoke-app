@@ -276,7 +276,28 @@ npm run gen:ts && npm run typecheck
 uv run pytest -q
 ```
 
-## 8. Development ports
+## 8. Clarifications and changes since the freeze (v1.0.1)
+
+No wire format changed. These are fixes to the helpers and answers to questions the module agents raised.
+
+**Fixed**
+
+- `ts/ws-client.ts`: `connect()` now cancels a pending automatic reconnect (two sockets could open before). `lastCloseCode` exposes the last WebSocket close code. Close codes 4400, 4401 and 4403 stop reconnecting and set `fatalCode` to `BAD_REQUEST`, `UNAUTHORIZED` or `FORBIDDEN`.
+- Fake pipeline: sets `source.videoId` from the URL, and a re-align run keeps the existing track and only bumps `lyrics.revision`.
+- Mock hub: the QR codes in `SessionInfo` are standalone SVG documents (`xmlns` and `viewBox`), as the real server's are.
+
+**Clarified**
+
+- WebSocket close codes: 4400 bad parameters, 4401 missing or wrong token, 4403 `role=host` from a non-local client (the server also sends `error FORBIDDEN` first). An `error FORBIDDEN` *message* for a single disallowed message type does not end the connection.
+- `PUT /api/tracks/{id}/lyrics` answers `422 VALIDATION_ERROR` when the submitted lines break the track rules of section 1. A successful edit sets `lyrics.status` to `aligned`: a person has reviewed it.
+- `playback.state.atServerMs` may be slightly in the future (up to about 100 ms) right after a start, so that `positionSec` is never negative. `livePosition()` handles this.
+- ICE recovery timing: the first restart offer goes out as soon as ICE has been `disconnected` for 3 s or reports `failed`; the 1 s / 2 s / 4 s waits are between the following attempts.
+- Phone-side behaviour that goes beyond section 5 and is accepted: `connId` keeps increasing across page reloads (remembered per `clientId`); a fresh offer that has not connected after 12 s counts as failed; failed fresh attempts are spaced 0 / 2 / 4 / 8 / 15 s; a hangup and the `room.state` that follows it are merged into one new offer.
+- Host behaviour at the edges: `play` with no track loaded starts the first song in the queue, if there is one. `next` with an empty queue ends the current song (`status: "ended"`). The host publishes `playback.state` after every command, changed or not.
+
+**Still open** (not changed yet, because it alters a type): `MicConstraints` fields should allow `null` for browsers that do not report a value. Until then a phone fills an unreported value from the echo-cancellation setting.
+
+## 9. Development ports
 
 | Port | Use |
 |---|---|

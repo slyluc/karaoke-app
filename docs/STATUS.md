@@ -36,7 +36,15 @@ An agent is finished when its last milestone report exists (`A-A5.json`, `B-B6.j
 
 To continue an agent that stopped: in the orchestrator session that started it, send it a message (SendMessage to that agent) — it resumes with its context intact; this worked for all four on 2026-12-05. Only if that is not possible (for example in a new session), start a new background subagent whose prompt is "Read `docs/briefs/<X>.md` and `handoffs/<X>-progress.md` in `C:\Users\lucq0\Desktop\Karaoke app`, then continue from where the progress file says."
 
-**Phase 2 — Integration: not started**
+**Phase 2 — Integration: in progress**
+
+- [x] Reports of B, C, D reviewed and each module's tests re-run by the orchestrator; committed (`901dbdd`)
+- [x] Contract fixes from the agents applied (v1.0.1: hub client reconnect bug and close codes, fake pipeline video id and re-align, standalone QR SVG, clarifications in `contracts/README.md` section 8). No wire change. Contracts 26 tests, server 126, player 113, mobile 169 all pass against them
+- [x] Real server + built host page + built phone page together: `tests/integration` (Playwright, real server on loopback ports 18080/18443, fake pipeline). 8 checks pass: session, job processing, de-duplication, playback with timed lyrics, phone joins over HTTPS as a live microphone, remote control round trip, queueing from the phone, host reload recovery. Run with `cd tests/integration && npx playwright test`
+- [ ] Agent A finishes (A5), report reviewed, pipeline tests re-run
+- [ ] Real server + real pipeline: an uploaded file end to end (`KARAOKE_PIPELINE=real npx playwright test` once `real-pipeline.spec.ts` exists)
+- [ ] `scripts/setup.ps1` and `scripts/run.ps1`
+- [ ] With the user: firewall question, certificate on a real iPhone and Android phone, first real YouTube link, mouth-to-speaker delay
 
 **Phase 3 — Hardening and extras: not started**
 
