@@ -1,0 +1,89 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C6",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The host shows the server's queue, adds to it from the library, and takes item 0 off it on next or when a song ends (announced for six seconds, then started). A join overlay shows the QR codes and links from GET /api/session and the phones in the room with their microphone status. playback.command and mixer.command from phones run through the same code paths as the on-screen controls and the resulting state is always published. After a reload the host restores the mixer, the track and the position (paused) from the states the hub replays and publishes fresh ones; phones re-offer and get their strips back. This completes the brief: build, 113 unit tests, 39 end-to-end tests and a smoke test of the production build pass.",
+  "deliverables": [
+    { "path": "web/player/src/app/queueFeature.ts", "description": "queue.command add/remove/move/clear; next() removes item 0 and loads it; song end -> upNext announcement and auto-start; play with an empty stage starts the queue" },
+    { "path": "web/player/src/app/remoteFeature.ts", "description": "Applies playback.command (play, pause, seek, restart, next, stop) and mixer.command through the same methods as the buttons and faders; publishes the state after every command" },
+    { "path": "web/player/src/app/controller.ts", "description": "restore() on the first join only (mixer, remembered microphone settings, track + position paused), loadSession(), panic(), wiring of all features" },
+    { "path": "web/player/src/ui/join/", "description": "Join overlay (both QR codes as images, links, phones in the room) and the always-visible join card in the library" },
+    { "path": "web/player/src/ui/queue/QueuePanel.tsx", "description": "Queue list with reorder, remove, clear and 'Start singing' / 'Next song'" },
+    { "path": "web/player/src/ui/stage/UpNextCard.tsx", "description": "Between two songs: who is up, countdown, Start now / Wait" },
+    { "path": "web/player/src/lib/qr.ts", "description": "Makes inline-style QR SVG usable as a standalone image (namespace, viewBox) and shows it through a data URL, never as inline markup" },
+    { "path": "web/player/README.md", "description": "Dev setup, scripts, code organisation, structure of the audio engine, WebRTC rules, reload behaviour, keys" },
+    { "path": "web/player/tests/e2e/room.spec.ts", "description": "Playwright: queue, auto-advance, join overlay, remote control, remote play before Start, reload recovery, hub connection lost and regained, second host, deleted song on stage" },
+    { "path": "web/player/tests/unit/qr.test.ts", "description": "Vitest: QR markup normalisation" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "player (dev)", "invoke": "cd web/player && npm run mock (terminal 1), npm run dev (terminal 2), open http://127.0.0.1:5173", "description": "The whole host page against the mock hub" },
+    { "kind": "page", "name": "player (production build)", "invoke": "cd web/player && npm run build  -> web/player/dist, to be served at / by the server (base '/'; needs /api, /media and /ws on the same origin)", "description": "What Agent B's server hosts" },
+    { "kind": "cli", "name": "all checks", "invoke": "cd web/player && npm run build && npm test && npm run test:e2e && npm run test:build", "description": "Type-check + build, Vitest, Playwright (starts and stops mock hub 8787 and Vite 5173 itself), smoke test of the build" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["playback.state", "mixer.state", "queue.command", "mic.level", "rtc.answer", "rtc.ice", "rtc.hangup"],
+    "wsConsumes": ["hello", "error", "room.state", "queue.state", "tracks.changed", "job.updated", "job.progress", "job.completed", "job.failed", "playback.command", "mixer.command", "mic.panic", "rtc.offer", "rtc.ice", "rtc.hangup", "playback.state (replay after hello)", "mixer.state (replay after hello)"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1", "@fontsource-variable/bricolage-grotesque@5.3.0", "@fontsource-variable/dm-sans@5.3.0"],
+    "system": ["Desktop Chrome (or another Chromium browser) for the host page", "Node 22 + npm to build", "uv to run the mock hub for development and tests"],
+    "modules": ["contracts>=1.0.0 (contracts/ts via the @contracts alias; mock hub and fixtures for tests)"],
+    "env": ["KARAOKE_BACKEND (optional dev proxy target)", "PW_CHANNEL (optional Playwright browser, default chrome)", "PW_TARGET=build (Playwright against vite preview)", "SCREENSHOTS=1 (write design screenshots)"]
+  },
+  "verification": [
+    { "check": "npm run build succeeds with no TypeScript errors", "command": "npm run build", "result": "pass", "evidence": "✓ 95 modules transformed. dist/assets/index-B3hbj895.js 337.50 kB │ gzip: 104.81 kB ✓ built in 1.57s" },
+    { "check": "npm test (Vitest)", "command": "npm test", "result": "pass", "evidence": "Test Files  8 passed (8)   Tests  113 passed (113)" },
+    { "check": "Whole Playwright suite on the final code", "command": "npm run test:e2e", "result": "pass", "evidence": "4 skipped  39 passed (3.1m)  (the 4 skipped are the screenshot-only tests in visual.spec.ts, which run with SCREENSHOTS=1)" },
+    { "check": "Smoke test of the production build", "command": "npm run test:build", "result": "pass", "evidence": "ok 1 tests\\e2e\\build.spec.ts:7:1 › the built app loads, plays the demo song and has its noise gate (2.8s)" },
+    { "check": "Queue: shown from queue.state, add from the library and from a phone, move, remove, next removes item 0 and loads it", "command": "npx playwright test room", "result": "pass", "evidence": "ok 1 ... queue › songs are queued from the screen and from a phone, reordered, removed, and taken with next (3.5s)" },
+    { "check": "Song end announces the next song and starts it by itself; 'Wait' cancels", "command": "npx playwright test room", "result": "pass", "evidence": "ok 2 ... queue › when a song ends the next one is announced and starts by itself (11.4s)" },
+    { "check": "Join overlay: QR images decode, links from GET /api/session, phones with microphone status", "command": "npx playwright test room", "result": "pass", "evidence": "ok 3 ... join overlay › shows the server's QR codes and links, and who is in the room (2.5s)" },
+    { "check": "playback.command and mixer.command from a phone; state published on every change and once per second while playing; a phone's livePosition() matches the host's heard position", "command": "npx playwright test room", "result": "pass", "evidence": "MEASURE remotePosition errorMs=7.3 hostPosition=15.770; ok 4 ... remote control › playback.command and mixer.command from a phone drive the host, which publishes the result (6.2s)" },
+    { "check": "Remote play while audio is still locked: loaded, published as paused, notice on screen", "command": "npx playwright test room", "result": "pass", "evidence": "ok 5 ... remote control before Start › a song started from a phone while the sound is still locked is loaded, paused, and says why (1.7s)" },
+    { "check": "Reload: mixer, track and position restored paused; fresh playback.state published; phone re-offers (connId 2) and its strip settings return", "command": "npx playwright test room", "result": "pass", "evidence": "MEASURE reload positionBefore=13.57 positionRestored=12.86; ok 6 ... recovery › after a reload the host restores the mixer, the song and the position, paused, and phones reconnect (5.0s)" },
+    { "check": "Hub connection lost and regained on the same page: banner, no restore, states republished, phone reconnects", "command": "npx playwright test room", "result": "pass", "evidence": "ok 7 ... recovery › losing the connection to the hub shows a banner; reconnecting republishes and phones come back (2.6s)" },
+    { "check": "HOST_REPLACED / CLIENT_REPLACED: overlay on the replaced screen, 'Use this screen' takes over again", "command": "npx playwright test room", "result": "pass", "evidence": "ok 8 ... recovery › a second karaoke screen takes over, and the first one can take it back (2.7s)" },
+    { "check": "tracks.changed deleted for the song on stage clears the stage", "command": "npx playwright test room", "result": "pass", "evidence": "ok 9 ... recovery › deleting the song that is on stage clears the stage (10.5s); 9 passed (53.1s)" },
+    { "check": "Servers started for tests are stopped", "command": "netstat -ano | grep LISTENING | grep -E ':(8787|5173)'", "result": "pass", "evidence": "ports free" }
+  ],
+  "measurements": {
+    "remoteDerivedPositionErrorMs": { "runs": [6.5, 1.0, 7.2, 7.3], "note": "livePosition(last playback.state) on the phone stand-in versus engine.position() on the host, same machine" },
+    "reloadPositionSec": { "before": 13.57, "restored": 12.86, "note": "restored to the last published position, which is up to one second old by design" },
+    "upNextDelaySec": 6,
+    "bundle": { "jsKb": 337.5, "jsGzipKb": 104.8, "cssKb": 35.6, "workletKb": 4.6 },
+    "tests": { "unit": 113, "e2e": 39, "buildSmoke": 1 },
+    "wholeE2eSuiteMinutes": 3.1
+  },
+  "contractDeviations": [
+    "playback.state.atServerMs can lie up to about 100 ms in the future for the first message after starting a song from position 0. The contract describes it as the server time at which positionSec 'was' true; right after a start the heard position is still before 0 (the sound has not left the speakers), positionSec must be >= 0, so the point is moved forward to where the position reaches 0. livePosition() from contracts/ts gives the right answer for it (it clamps at 0); a consumer that assumes atServerMs <= now would not break either, it would just be exact from the next message on."
+  ],
+  "contractChangeRequests": [
+    { "schema": "SessionInfo (README section 3 / mock_hub)", "change": "State that joinQrSvg and setupQrSvg are standalone SVG documents: with the xmlns attribute and a viewBox.", "reason": "The mock hub returns segno's inline flavour (no xmlns, no viewBox), which does not render or scale as an <img>. The player works around it in src/lib/qr.ts and shows the code as an image so server-provided markup is never inlined.", "impact": "B (real server's QR output), C (could drop the workaround). Low priority." },
+    { "schema": "playback.state (README section 4)", "change": "Say explicitly that atServerMs may be slightly in the future right after a start, or allow a negative positionSec.", "reason": "See contractDeviations: needed to publish the heard position exactly while keeping positionSec >= 0.", "impact": "D (phones deriving the live position; livePosition() already copes). Low priority." }
+  ],
+  "knownIssues": [
+    { "severity": "medium", "description": "Nothing has been heard through loudspeakers and no real phone has been connected. Every audio check is a measurement inside the audio graph of headless Chrome with --mute-audio and Chrome's fake microphone.", "workaround": "Phase 2 listening and phone tests; tuning knobs are listed in the C4 and C5 reports." },
+    { "severity": "low", "description": "After a reload the song comes back up to one second earlier than where it was (the last published position), and 'sung by' (who queued the current song) is not restored because playback.state does not carry it.", "workaround": "By design; press play to continue." },
+    { "severity": "low", "description": "A song queued while the finished song's end card is showing does not start by itself.", "workaround": "Press Next (or N), or play from a phone." },
+    { "severity": "low", "description": "The host joins the hub with the name 'Karaoke screen', so songs queued on the host carry that as requestedBy for the phones.", "workaround": "The host itself shows 'added on this screen'." }
+  ],
+  "unverified": [
+    "Everything against the real server: the room token, GET /api/session being local-only, the real QR output, HTTPS, the hub's .local candidate rewrite. Only the mock hub on plain HTTP was used.",
+    "Real phones and real loudspeakers (delay, feedback, sound quality).",
+    "Automatic reconnection of the hub client after an unexpected socket loss (the test closes the socket deliberately and reconnects by button; the backoff logic is the contracts' HubClient).",
+    "A server restart while the host page stays open (cache lost, token changed): expected to work through the same rejoin path as the tested reconnect.",
+    "The queue with the real server's persistence, and more than a handful of queue items.",
+    "Readability on a real TV; only 1600x900 screenshots were reviewed (web/player/test-results/screens, written with SCREENSHOTS=1)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "Phase 2 (orchestrator): serve web/player/dist at / from the real server and repeat the smoke test there; connect one iPhone and one Android phone; measure mouth-to-speaker delay and listen for feedback handling.",
+    "Phase 3 (C7): lyric editor and scoring engine; a global 'speaker delay' setting would complement the per-song lyric offset.",
+    "If the measured microphone delay disappoints: replace the microphone bus limiter by a zero-latency worklet limiter (saves about 6 ms)."
+  ]
+}

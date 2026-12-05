@@ -1,0 +1,142 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B6",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The server hosts the built karaoke screen at / and the built phone page at /m/ (folders configurable, single-page-app fallback, a friendly 'not installed yet' page when a build is missing, builds picked up without a restart). One start command is documented in server/README.md together with every setting and the firewall instructions; a firewall script for the user to run is shipped but was not run. The whole suite passes and a real start on this machine passed all 13 checks of the smoke script.",
+  "deliverables": [
+    { "path": "server/karaoke_server/static.py", "description": "Frontend hosting: / (player dist), /m/ (mobile dist), explicit content types, cache headers, placeholder page, SPA fallback, 404 for missing files" },
+    { "path": "server/README.md", "description": "Start command, the two addresses, firewall instructions, certificates, configuration table, data folder, job behaviour, development and layout" },
+    { "path": "server/tools/allow-firewall.ps1", "description": "Adds (or with -Remove deletes) inbound allow rules for TCP 8443 and 8080 on Private networks. For the user to run as administrator; never run by the server or by an agent" },
+    { "path": "server/tools/smoke_check.py", "description": "Real-start check, now also fetching / and /m/" },
+    { "path": "server/tests/test_b6_static.py", "description": "7 tests" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "start", "invoke": "uv run --project server python -m karaoke_server", "description": "The one start command (from the project folder). Also installed as the `karaoke-server` script" },
+    { "kind": "page", "name": "player", "invoke": "http://localhost:8080/", "description": "The karaoke screen on the server's own machine (also https://<lan-ip>:8443/)" },
+    { "kind": "page", "name": "mobile", "invoke": "https://<lan-ip>:8443/m/?t=<token>", "description": "The phone page" },
+    { "kind": "cli", "name": "firewall", "invoke": "powershell -ExecutionPolicy Bypass -File .\\server\\tools\\allow-firewall.ps1 [-Remove]", "description": "User-run, elevated" },
+    { "kind": "cli", "name": "tests", "invoke": "cd server && uv run pytest -q", "description": "126 tests" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "GET", "path": "/", "response": "player index.html (or the placeholder page, 503)" },
+      { "method": "GET", "path": "/{file or app route}", "response": "file from the player build, index.html for app routes, 404 ApiError for a missing file" },
+      { "method": "GET", "path": "/m/", "response": "mobile index.html (or the placeholder page, 503)" },
+      { "method": "GET", "path": "/m/{file or app route}", "response": "same rules, mobile build" },
+      { "method": "GET", "path": "/m", "response": "307 to /m/ keeping the query string" }
+    ],
+    "wsEmits": [],
+    "wsConsumes": [],
+    "cli": ["python -m karaoke_server", "karaoke-server"]
+  },
+  "dependencies": {
+    "runtime": [],
+    "system": ["Built frontends in web/player/dist and web/mobile/dist (optional: a placeholder page is shown without them)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_PLAYER_DIST", "KARAOKE_MOBILE_DIST"]
+  },
+  "verification": [
+    {
+      "check": "Static hosting: player at /, phone page at /m/ (token in the query kept through the /m redirect), content types for module scripts, cache headers, SPA fallback, 404 for missing files, nothing outside the build folders, open to the LAN on HTTPS but redirected to /setup on plain HTTP, placeholder page, late builds picked up, folders configurable",
+      "command": "cd server && uv run --no-sync pytest tests/test_b6_static.py -q",
+      "result": "pass",
+      "evidence": "7 passed in 1.49s"
+    },
+    {
+      "check": "The test suite passes (fake pipeline: success, failure, fallback warning, hang with cancel and with idle timeout, crash, restart recovery, retry, de-duplication; WebSocket with one host and three phones; certificate inspection)",
+      "command": "cd server && uv run --no-sync pytest -q",
+      "result": "pass",
+      "evidence": "126 passed in 145.73s (0:02:25)  [16 B1 + 49 B2 + 28 B3 + 12 B4 + 14 B5 + 7 B6; about 45 s when the machine is idle]"
+    },
+    {
+      "check": "Every REST response in the tests validates against the contract models",
+      "command": "same run (conftest.CheckedClient validates each response against the model of its route, and each error against ApiError, in canonical wire form)",
+      "result": "pass",
+      "evidence": "REST contract check: 2778 success bodies and 101 error bodies validated against the contract models"
+    },
+    {
+      "check": "A real start on this machine works: both health URLs answer (HTTPS with the generated CA as the only trust root), the setup page renders, the pages are served, a job runs through the real listeners, the server stops cleanly and both ports are free afterwards",
+      "command": "uv run --no-sync --project server python server/tools/smoke_check.py --data-dir \"<scratchpad>/smoke data\"   (KARAOKE_BIND_HOST=127.0.0.1, fake pipeline)",
+      "result": "pass",
+      "evidence": "PASS  https health with the generated CA as trust root: 200 status=degraded verify_mode=CERT_REQUIRED check_hostname=True | PASS  karaoke screen at /: 200 text/html; charset=utf-8 built page | PASS  phone page at /m/: 200 text/html; charset=utf-8 built page | PASS  clean stop: exit code 0 after 1.3 s, socket closed with 1001, ports freed: True | All 13 checks passed."
+    },
+    {
+      "check": "allow-firewall.ps1 is valid PowerShell and plain ASCII (parsed only, not executed)",
+      "command": "[System.Management.Automation.Language.Parser]::ParseFile(...)",
+      "result": "pass",
+      "evidence": "parse errors: 0, tokens: 348; non-ASCII bytes in allow-firewall.ps1: 0"
+    },
+    {
+      "check": "allow-firewall.ps1 adds working rules when run as administrator",
+      "command": "powershell -ExecutionPolicy Bypass -File .\\server\\tools\\allow-firewall.ps1",
+      "result": "not_run",
+      "evidence": "Changing firewall rules is for the user only."
+    },
+    {
+      "check": "Start with the default bind (all interfaces) and reach the server from a phone",
+      "command": "uv run --project server python -m karaoke_server",
+      "result": "not_run",
+      "evidence": "Listening on all interfaces makes Windows ask a firewall question that an agent must not answer."
+    },
+    {
+      "check": "Nothing left running and nothing written outside server/ and handoffs/B-*",
+      "command": "netstat for 8080/8443; Get-CimInstance Win32_Process for karaoke_server/fake_pipeline; ls contracts/karaoke_contracts",
+      "result": "pass",
+      "evidence": "8080 and 8443 are free; no matching python.exe; contracts/karaoke_contracts has no __pycache__ (all runs used PYTHONDONTWRITEBYTECODE=1); test and smoke data went to pytest temp folders and the session scratchpad"
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": null,
+    "secondsPerSongMinute": null,
+    "tests": 126,
+    "testSuiteSecondsIdleMachine": 45,
+    "testSuiteSecondsUnderLoad": 146,
+    "serverStartSeconds": 2.4,
+    "serverStopSeconds": 1.3,
+    "serverSourceLines": 4371
+  },
+  "contractDeviations": [
+    "A page whose build is missing answers 503 with an HTML 'not installed yet' page (not an ApiError); a missing file inside a build answers 404 with an ApiError.",
+    "Unknown GET paths under /api, /media and /ws answer 404 NOT_FOUND; other methods on unknown paths answer 405 with code BAD_REQUEST (405 is not in the contract's status table)."
+  ],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "The phone page must be built with Vite base '/m/' (its assets are then requested under /m/assets/...). A build made with base '/' would ask for /assets/..., which is looked up in the player build and answers 404.",
+      "workaround": "Set base: '/m/' in web/mobile/vite.config.ts (Agent D / orchestrator)."
+    },
+    {
+      "severity": "low",
+      "description": "An app route whose last segment contains a dot (for example /song/v1.2) is treated as a file and answers 404 instead of falling back to index.html.",
+      "workaround": "Keep dots out of client-side routes, or use hash routing."
+    },
+    {
+      "severity": "low",
+      "description": "/api/health says 'degraded' with 'still checking' for the moment the pipeline doctor needs after start-up (seen in the smoke run: the first request arrived before the doctor finished).",
+      "workaround": "Frontends should treat pipeline.detail as informational and ask again a few seconds later."
+    },
+    {
+      "severity": "low",
+      "description": "scripts/run.ps1 (orchestrator-owned) does not exist yet; the start command is documented in server/README.md only.",
+      "workaround": "run.ps1 can simply call: uv run --project server python -m karaoke_server"
+    }
+  ],
+  "unverified": [
+    "The smoke run found builds in web/player/dist and web/mobile/dist (made by other agents) and served their index.html with 200; whether those pages work when served by this server (asset paths, base '/m/', API and WebSocket calls from a browser) was not checked. No browser was used by this agent.",
+    "allow-firewall.ps1 was parsed but never executed.",
+    "The default all-interfaces bind and any access from a phone (see B5).",
+    "The real pipeline behind KARAOKE_PIPELINE_CMD's default: every job in tests and in the smoke run used karaoke_contracts.fake_pipeline.",
+    "uv sync from a clean checkout on another machine (the lock file is in server/uv.lock; `uv lock --check` reports it consistent)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "Orchestrator: scripts/run.ps1 calling `uv run --project server python -m karaoke_server`; confirm the mobile build uses base '/m/'.",
+    "Phase 2 with real phones: firewall (user runs allow-firewall.ps1 or answers the Windows question), CA install on iOS and Android through /setup, microphone on the HTTPS page; then decide on X.509 name constraints for the CA (B5 known issue).",
+    "Phase 2 with the real pipeline: one YouTube job and one upload end to end; check that source.videoId is set, that re-align advances lyrics.revision, and that a retry reports stage_done skipped:true.",
+    "Resolve the open contract questions from B2-B4: 422 on lyric edits that break the track rules, status/source after an edit, close code 4403 and FORBIDDEN in the hub client's fatal codes."
+  ]
+}

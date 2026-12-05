@@ -1,0 +1,4 @@
+# Playwright output (traces of failed tests, screenshots from the visual spec)
+test-results/
+playwright-report/
+blob-report/

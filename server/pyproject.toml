@@ -1,0 +1,36 @@
+[project]
+name = "karaoke-server"
+version = "0.1.0"
+description = "FastAPI server for the local karaoke app: REST API, WebSocket hub, job queue, local HTTPS and static hosting"
+requires-python = ">=3.12"
+dependencies = [
+    "karaoke-contracts",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "websockets>=13",
+    "python-multipart>=0.0.9",
+    "cryptography>=43",
+    "segno>=1.6",
+    "ifaddr>=0.2",
+]
+
+[project.scripts]
+karaoke-server = "karaoke_server.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "httpx2>=1.0"]
+
+[tool.uv.sources]
+karaoke-contracts = { path = "../contracts", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["karaoke_server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 120
+addopts = "-p no:cacheprovider"

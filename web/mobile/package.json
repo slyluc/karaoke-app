@@ -1,0 +1,33 @@
+{
+  "name": "@karaoke/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Phone page of the local karaoke app: wireless microphone and remote control",
+  "scripts": {
+    "dev": "vite",
+    "mock": "uv run --project ../../contracts --extra mock python -m karaoke_contracts.mock_hub --port 8788",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:build": "npm run build && playwright test --config playwright.build.config.ts",
+    "test:all": "npm test && npm run test:e2e && npm run test:e2e:build"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

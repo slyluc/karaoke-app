@@ -1,0 +1,66 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C3",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The karaoke screen shows the current line large with a word-by-word wipe driven by locateLyric from the contracts, the next line dimmer below, a three-dot countdown before any line that follows about four seconds of silence, an instrumental-break indicator, title, artist, elapsed and total time. It is painted per animation frame from the audio clock (heard position) with lyrics.offsetMs applied; a nudge control shifts the offset and saves it through PUT /api/tracks/{id}/lyrics. Tracks without lyrics play with a note; needs_review tracks get a badge.",
+  "deliverables": [
+    { "path": "web/player/src/lyrics/view.ts", "description": "Pure: lyric clock (position - offsetMs/1000), screen phases (intro, break, countdown, gap, line, outro), word fill, countdown dots, offset clamping and wording" },
+    { "path": "web/player/src/ui/stage/LyricStage.tsx", "description": "Lyric renderer: React decides which lines exist; a requestAnimationFrame painter sets a CSS variable and data-state per word, the countdown dots and the break meter" },
+    { "path": "web/player/src/ui/stage/StageClock.tsx", "description": "Elapsed / total time and a progress hairline that stay visible while the control bar steps back" },
+    { "path": "web/player/src/ui/stage/OffsetControl.tsx", "description": "Lyrics earlier / later in 50 ms steps (also the [ and ] keys)" },
+    { "path": "web/player/src/ui/stage/TitleCard.tsx", "description": "Song title card for the intro, the end and songs without lyrics" },
+    { "path": "web/player/src/app/playbackFeature.ts", "description": "nudgeOffset / setOffset with a debounced save, 409 CONFLICT -> refetch and retry, refreshTrack on tracks.changed, publishes playback.state when lyricsRevision changes" },
+    { "path": "web/player/tests/unit/lyrics.test.ts", "description": "Vitest: lyric clock and offset, every word of the fixture, all phases, countdown dots" },
+    { "path": "web/player/tests/e2e/lyrics.spec.ts", "description": "Playwright: sampled highlights, live follow of the audio clock, countdown and break, offset saved, no-lyrics note, needs_review badge" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "karaoke screen", "invoke": "cd web/player && npm run mock (terminal 1), npm run dev (terminal 2), open http://127.0.0.1:5173, Start, Sing on 'Demo song (synthetic)'", "description": "Lyrics with wipe, countdown at 1-4 s and 19-22 s, break indicator 15.5-19 s" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["playback.state", "mixer.state"],
+    "wsConsumes": ["tracks.changed (reason updated: refetches the track on stage)"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1"],
+    "system": [],
+    "modules": ["contracts>=1.0.0 (locateLyric, Track, LyricsUpdate)"],
+    "env": []
+  },
+  "verification": [
+    { "check": "TypeScript and production build", "command": "npm run build", "result": "pass", "evidence": "✓ 75 modules transformed. ✓ built in 1.44s" },
+    { "check": "Unit tests incl. lyric clock, offset and phases against the demo fixture", "command": "npm test", "result": "pass", "evidence": "Test Files  4 passed (4)   Tests  56 passed (56)" },
+    { "check": "Highlighted word at nine sampled positions matches the fixture's timings; wipe states done/active/todo and percentage inside a line", "command": "npx playwright test", "result": "pass", "evidence": "ok  9 ... karaoke screen › the highlighted word matches the fixture's timings at sampled positions (2.6s)" },
+    { "check": "While playing, every highlighted word agrees with the engine's heard position (one frame of slack)", "command": "npx playwright test", "result": "pass", "evidence": "MEASURE lyricFollow samples=663 highlighted=480; ok 10 ... while the song plays, the highlight follows the audio clock (4.8s)" },
+    { "check": "Countdown before lines after silence, no countdown in short gaps, break indicator, outro", "command": "npx playwright test", "result": "pass", "evidence": "ok 11 ... it counts in after silence and marks the instrumental break (2.0s)" },
+    { "check": "Offset nudge shifts the highlight and is saved with PUT /api/tracks/{id}/lyrics (revision + 1), survives reloading the track", "command": "npx playwright test", "result": "pass", "evidence": "ok 12 ... the lyric timing can be nudged, and the nudge is saved with the song (4.2s)" },
+    { "check": "lyrics.status none shows a note; needs_review shows a badge", "command": "npx playwright test", "result": "pass", "evidence": "ok 13 ... a song without lyrics still plays, with a note instead of words; ok 14 ... lyrics that need review get a small badge; 20 passed (1.8m)" }
+  ],
+  "measurements": {
+    "lyricFollowSamples": 663,
+    "lyricFollowHighlightedSamples": 480,
+    "lyricFollowMismatches": 0,
+    "offsetStepMs": 50,
+    "offsetRangeMs": 5000,
+    "countdownLeadSec": 3,
+    "countdownGapThresholdSec": 3.9
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "low", "description": "The 409 CONFLICT path of the offset save (refetch, then retry with the new revision) is implemented but no test provokes a conflict.", "workaround": "None needed." },
+    { "severity": "low", "description": "The offset is per track (it lives in lyrics.offsetMs). A TV that delays its sound shifts every song by the same amount, so each song has to be nudged once.", "workaround": "A global 'speaker delay' setting on the host could be added later without a contract change." }
+  ],
+  "unverified": [
+    "Readability from across a room on a real TV: judged only from 1600x900 headless screenshots (test-results/screens).",
+    "That the highlight matches what is heard through real speakers: the test compares the screen with the engine's latency-compensated clock, not with a loudspeaker.",
+    "Very long lines or lines with many words (the fixture's longest line has six words); wrapping uses text-wrap: balance and is untested beyond that.",
+    "The save path on 409 CONFLICT (see knownIssues)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C4: microphone ingestion (WebRTC answerer), per-microphone chain, meters, mic.level"]
+}

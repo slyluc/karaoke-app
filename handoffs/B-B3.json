@@ -1,0 +1,98 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B3",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "A single worker runs the configured pipeline command one job at a time as an asyncio subprocess, turns NDJSON events into job.updated / job.progress / job.completed / job.failed and tracks.changed broadcasts, and kills the whole process tree on cancel or after the idle timeout. Crash, hang, restart recovery, retry on the same track directory, de-duplication by video id, re-align, the disk-space check and hold-during-playback are implemented and tested against karaoke_contracts.fake_pipeline running as a real subprocess.",
+  "deliverables": [
+    { "path": "server/karaoke_server/jobs.py", "description": "JobRunner: queue, worker, process supervision, event handling, outcome rules, retry, re-align, start-up recovery and clean-up" },
+    { "path": "server/karaoke_server/proctree.py", "description": "ProcessGroup (Windows Job Object with kill-on-close) + taskkill /T /F; process_alive" },
+    { "path": "server/karaoke_server/api.py", "description": "Job routes: POST/GET /api/jobs, GET/DELETE /api/jobs/{id}, POST /api/jobs/{id}/retry, POST /api/tracks/{id}/realign" },
+    { "path": "server/tests/test_b3_jobs.py", "description": "28 tests" },
+    { "path": "server/tests/helpers/launcher.py", "description": "Starts the fake pipeline as a child process (like uv run does) to test tree kill" },
+    { "path": "server/tests/helpers/flaky.py", "description": "Fake pipeline that fails on the first run in a work directory and succeeds on the second (retry test)" },
+    { "path": "server/tests/helpers/scripted.py", "description": "Fake pipeline (its own iter_events/materialize_track) with one misbehaviour per mode: no terminal event, done without manifest, done for the wrong track, done + exit 1, lingering after done/error, junk output" }
+  ],
+  "entrypoints": [
+    { "kind": "http", "name": "create job", "invoke": "POST /api/jobs", "description": "202 with the job; 200 existingTrackId for a video already in the library; 202 with the active job for a video already queued or running" },
+    { "kind": "http", "name": "cancel", "invoke": "DELETE /api/jobs/{id}", "description": "Cancels a queued or running job (kills the process tree); returns the job" },
+    { "kind": "http", "name": "retry", "invoke": "POST /api/jobs/{id}/retry", "description": "New job on the same track directory; failed or cancelled jobs only" },
+    { "kind": "http", "name": "realign", "invoke": "POST /api/tracks/{id}/realign", "description": "Runs onlyStages [lyrics, finalize] on an existing track" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "POST", "path": "/api/jobs", "response": "CreateJobResponse" },
+      { "method": "GET", "path": "/api/jobs", "response": "JobList" },
+      { "method": "GET", "path": "/api/jobs/{id}", "response": "Job" },
+      { "method": "DELETE", "path": "/api/jobs/{id}", "response": "Job" },
+      { "method": "POST", "path": "/api/jobs/{id}/retry", "response": "CreateJobResponse" },
+      { "method": "POST", "path": "/api/tracks/{id}/realign", "response": "CreateJobResponse" }
+    ],
+    "wsEmits": ["job.updated", "job.progress", "job.completed", "job.failed", "tracks.changed"],
+    "wsConsumes": [],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": [],
+    "system": ["Windows: taskkill.exe (System32) and kernel32 Job Objects, both part of the OS"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_PIPELINE_CMD", "KARAOKE_JOB_IDLE_TIMEOUT_SEC", "KARAOKE_MIN_FREE_DISK_GB", "KARAOKE_WORK_RETENTION_DAYS"]
+  },
+  "verification": [
+    {
+      "check": "Fake pipeline scenarios: success, failure (fail-download, fail-oom), fallback warning, hang + cancel, hang + idle timeout, crash, restart recovery, retry, de-duplication",
+      "command": "cd server && uv run --no-sync pytest tests/test_b3_jobs.py -q",
+      "result": "pass",
+      "evidence": "28 passed in 39.28s"
+    },
+    {
+      "check": "Cancel and idle timeout kill the whole process tree (launcher process and the pipeline it started are both gone)",
+      "command": "pytest tests/test_b3_jobs.py -k 'process_tree or silence'",
+      "result": "pass",
+      "evidence": "included in the 28 passed; after the full suite no python.exe with fake_pipeline/launcher/scripted/flaky in its command line was left (Get-CimInstance Win32_Process returned nothing)"
+    },
+    {
+      "check": "Whole suite so far",
+      "command": "cd server && uv run --no-sync pytest -q",
+      "result": "pass",
+      "evidence": "93 passed in 43.28s; REST contract check: 1217 success bodies and 69 error bodies validated against the contract models"
+    }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [
+    "POST /api/jobs answers 400 BAD_REQUEST when the YouTube source is not an http(s) link (after adding https:// to a bare domain such as youtu.be/...). The pipeline's INVALID_URL is still used for links it cannot handle.",
+    "Job.trackId stays null for a create job until it completes (as in the mock hub); a re-align job carries the track id from the start.",
+    "Warnings from the pipeline are delivered as job.progress messages (message = the warning text) and as Job.message; there is no separate warning event in the contract.",
+    "The job.progress broadcast is throttled to about 10 per second per job (stage starts, warnings and progress 1.0 are always sent).",
+    "A second retry request while the first retry is still queued or running returns that retry (202) instead of creating another job."
+  ],
+  "contractChangeRequests": [
+    { "schema": "pipeline (fake_pipeline.py)", "change": "materialize_track should set source.videoId for YouTube sources, and a re-align run should keep/advance lyrics.revision instead of copying revision 0 from the fixture.", "reason": "The real pipeline must do both; the fake does neither, so the server derives the video id from source.url as a fallback and forces revision = previous + 1 after a re-align.", "impact": "A (to confirm the real pipeline sets videoId and bumps the revision); none for C and D" }
+  ],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "Resume of finished stages cannot be observed with the fake pipeline (it has no stage markers). What is tested is that a retry gets the same trackId, the same directory and an untouched work/ folder.",
+      "workaround": "Check stage_done skipped:true with the real pipeline during integration."
+    },
+    {
+      "severity": "low",
+      "description": "Work folders of failed or cancelled jobs are deleted at start-up once the job is older than KARAOKE_WORK_RETENTION_DAYS (default 7); a later retry then starts from scratch. They are not deleted while the server keeps running.",
+      "workaround": "Restart the server to reclaim the space, or lower the retention."
+    },
+    {
+      "severity": "low",
+      "description": "If the real pipeline exits with code 1 after printing 'done', or with a code other than 0/1 after printing 'error', the job is reported as a crash (INTERNAL, retryable) as the contract says; the pipeline's own event is kept in error.details.reported.",
+      "workaround": "None needed."
+    }
+  ],
+  "unverified": [
+    "The real pipeline command was never run; only the fake pipeline and wrappers around it.",
+    "Killing a tree of real ML stage processes (GPU processes started through uv run) was not exercised; the test tree is launcher -> python.",
+    "BELOW_NORMAL_PRIORITY_CLASS is set on the pipeline process; its effect on playback stutter was not measured."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["B4: WebSocket endpoint around Hub"]
+}

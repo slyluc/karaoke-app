@@ -1,0 +1,35 @@
+{
+  "name": "@karaoke/player",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Host player for the local karaoke app: library, karaoke screen, stem mixer and phone-microphone mixing",
+  "scripts": {
+    "dev": "vite",
+    "mock": "uv run --project ../../contracts --extra mock python -m karaoke_contracts.mock_hub --port 8787",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview --port 5173 --strictPort",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:build": "npm run build && node tests/run-build-smoke.mjs",
+    "test:all": "vitest run && playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/dm-sans": "^5.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

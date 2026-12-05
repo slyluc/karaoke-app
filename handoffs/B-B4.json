@@ -1,0 +1,98 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B4",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "/ws is a thin endpoint around karaoke_contracts.hub.Hub: it applies the access rule, answers with close codes 4400 / 4401 / 4403, gives each socket an outbox with its own writer task, persists the queue in SQLite through on_queue_changed, and closes every socket with 1001 when the server stops. Job and library broadcasts reach real sockets, and the queue survives a restart.",
+  "deliverables": [
+    { "path": "server/karaoke_server/realtime.py", "description": "Realtime.handle (the endpoint), ClientSocket (outbox + writer), close_all" },
+    { "path": "server/karaoke_server/app.py", "description": "Hub creation (lan_ip, track_lookup, stored queue, on_queue_changed), /ws route, idempotent stop_state" },
+    { "path": "server/karaoke_server/access.py", "description": "WebSocket side of the access rule: token, plain-listener gate, Host and Origin checks" },
+    { "path": "server/tests/test_b4_ws.py", "description": "12 tests through the real endpoint" }
+  ],
+  "entrypoints": [
+    { "kind": "ws", "name": "hub", "invoke": "wss://<host>:8443/ws?role=host|phone&t=<token>&name=<name>&clientId=<id>", "description": "The contract hub. Also at ws://localhost:8080/ws for the host page on the server's own machine" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["hello", "error", "time.pong", "room.state", "queue.state", "job.updated", "job.progress", "job.completed", "job.failed", "tracks.changed", "rtc.hangup"],
+    "wsConsumes": ["time.ping", "queue.command", "playback.state", "playback.command", "mixer.state", "mixer.command", "mic.state", "mic.level", "mic.panic", "pitch.frames", "rtc.offer", "rtc.answer", "rtc.ice", "rtc.hangup", "score.update", "score.final"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["websockets==17.4 (used by uvicorn for the real listeners)"],
+    "system": [],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_LAN_IP"]
+  },
+  "verification": [
+    {
+      "check": "One host and three phones through the real endpoint: hello/room/queue replay, phone->host routing, spoofed from/ts ignored, host->all cached state, host->one phone, rtc relay with mDNS rewrite to the LAN IP, mic.state in room.state, error codes for bad messages, peer_left on disconnect, cached replay for a late joiner",
+      "command": "cd server && uv run --no-sync pytest tests/test_b4_ws.py -q",
+      "result": "pass",
+      "evidence": "12 passed in 2.99s"
+    },
+    {
+      "check": "Token required for non-local clients (error UNAUTHORIZED then close 4401; header and ?t= both accepted; local needs none)",
+      "command": "pytest tests/test_b4_ws.py::test_token_is_required_for_other_devices",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "role=host refused for non-local clients (error FORBIDDEN then close 4403), accepted from loopback and from the machine's own LAN address",
+      "command": "pytest tests/test_b4_ws.py::test_host_role_is_local_only",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "Queue survives a server restart (same items, ids and order); entries for songs that disappeared are dropped",
+      "command": "pytest tests/test_b4_ws.py::test_queue_survives_a_restart",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "Every envelope received in these tests validates against Envelope and the payload model of its type, in canonical wire form",
+      "command": "Sock._receive in tests/test_b4_ws.py",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "Whole suite so far",
+      "command": "cd server && uv run --no-sync pytest -q",
+      "result": "pass",
+      "evidence": "105 passed in 43.75s"
+    }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [
+    "role=host from a non-local client is answered with an `error` message (code FORBIDDEN) and close code 4403. The contract names only 4400 and 4401.",
+    "Before closing with 4400 or 4401 the server sends an `error` message (BAD_REQUEST / UNAUTHORIZED) with `to: null`, so the typed hub client sees a fatal code and stops reconnecting on UNAUTHORIZED.",
+    "A missing role is a bad parameter (4400). The mock hub defaults to phone.",
+    "A non-local client on the plain-HTTP listener is refused during the WebSocket handshake (HTTP 403, no close code): that listener only serves the setup page to other devices.",
+    "WebSocket handshakes and state-changing REST requests that carry an Origin header are refused (403) unless the origin is this machine (localhost, its hostname or one of its addresses, any port) or listed in KARAOKE_CORS_ORIGINS; requests to /api, /media and /ws whose Host header is not a name or address of this machine are refused too. This protects the 'local needs no token' rule against other web pages open in the host's browser (cross-site WebSocket, DNS rebinding)."
+  ],
+  "contractChangeRequests": [
+    { "schema": "ws (README section 4, ts/ws-client.ts)", "change": "Document close code 4403 for role=host from another device, and add FORBIDDEN to FATAL_CODES in ws-client.ts (or have the server use UNAUTHORIZED for this case).", "reason": "A player page opened on a phone would otherwise reconnect forever.", "impact": "C, D (shared client helper)" }
+  ],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "Dead peers are detected by uvicorn's protocol-level ping (10 s interval, 10 s timeout, configured in B5); there is no application-level heartbeat message.",
+      "workaround": "None needed; clients also run time.ping every 30 s."
+    },
+    {
+      "severity": "low",
+      "description": "A client with more than 2000 undelivered messages is disconnected (close code 1013) rather than slowing everyone else down.",
+      "workaround": "The hub client reconnects on its own."
+    }
+  ],
+  "unverified": [
+    "Behaviour with real browsers and real phones (close codes as seen by a browser, ping timeouts on a locked phone).",
+    "The mDNS rewrite is the hub's code and is exercised here only with a synthetic SDP/candidate.",
+    "Starlette's TestClient cannot stop the app while test sockets are open, so 'shutdown with open sockets' is tested by calling the lifespan's stop function directly; the real two-listener shutdown is checked in B5/B6 with the smoke script."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["B5: certificates, the two listeners, setup page, /api/session"]
+}

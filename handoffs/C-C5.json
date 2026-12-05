@@ -1,0 +1,70 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C5",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The host now guards against feedback in layers: per-microphone high-pass and noise gate, a limiter on the microphone bus, a conservative default voice volume (0.6), and a howl detector that listens to the microphone mix and, when one narrow peak stays put without fading for 300 ms, drops a notch filter on that frequency; when a notch is not enough or the six slots are used up it turns the voices down in 6 dB steps. Every action is shown on screen and can be undone. mic.panic from any phone and a button on screen mute every microphone at once and publish the resulting mixer.state.",
+  "deliverables": [
+    { "path": "web/player/src/audio/howl.ts", "description": "Pure howl detector: loud enough, narrow, dominant over every other peak (harmonics included), same frequency for 300 ms, not fading; cooldown after each report" },
+    { "path": "web/player/src/audio/fft.ts", "description": "Small radix-2 FFT with Hann window (same numbers in the browser and in unit tests)" },
+    { "path": "web/player/src/audio/guardPolicy.ts", "description": "Pure policy: notch per new frequency (6 slots), duck 6 dB when a notched frequency returns or slots run out (max 24 dB), eases back 3 dB every 5 s after 15 s of quiet" },
+    { "path": "web/player/src/app/guardFeature.ts", "description": "Polls the microphone mix every 50 ms while voices are in the speakers and a microphone is connected; applies notches and duck to the mic bus; notices; reset" },
+    { "path": "web/player/src/app/controller.ts", "description": "panic(from): mutes all microphones on mic.panic or the on-screen button, publishes mixer.state, sticky notice with 'Unmute everyone'" },
+    { "path": "web/player/src/ui/mixer/GuardStatus.tsx", "description": "Guard status with Reset, and the Mute all microphones / Unmute everyone button; a 'Mute all' chip sits next to the microphone chips on the stage" },
+    { "path": "web/player/tests/unit/howl.test.ts", "description": "Vitest: detector on synthetic signals (pure tone, growing howl, clipped howl, howl under a voice, noise, sung notes with and without vibrato, chord, glide, beep, ringing note), policy" },
+    { "path": "web/player/tests/e2e/guard.spec.ts", "description": "Playwright: a pure tone sent by a phone over WebRTC is notched, a sung-note stand-in is not; seventh whistle ducks; guard idle with the monitor off; panic from a phone and from the screen" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "feedback guard, by hand", "invoke": "host tab + http://127.0.0.1:5173/tests/phone-standin/index.html in a second tab; in that tab's console: __phone.useTone(1830, 0.3)", "description": "The host shows 'Feedback whistle caught and filtered out (around 1.8 kHz)' and the mixer lists the filter" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["mixer.state (after panic, also when nothing changed)"],
+    "wsConsumes": ["mic.panic"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1"],
+    "system": [],
+    "modules": ["contracts>=1.0.0"],
+    "env": []
+  },
+  "verification": [
+    { "check": "TypeScript and production build", "command": "npm run build", "result": "pass", "evidence": "✓ 87 modules transformed. ✓ built in 1.54s" },
+    { "check": "Unit tests incl. howl detector on synthetic signals and guard policy", "command": "npm test", "result": "pass", "evidence": "Test Files  7 passed (7)   Tests  107 passed (107)" },
+    { "check": "A pure tone from a phone is detected and notched at its frequency; a sustained harmonic 'sung note' is left alone; notice visible; reset", "command": "npx playwright test guard", "result": "pass", "evidence": "MEASURE guard notchHz=1830 attenuationDb=-32.1; ok 1 ... a whistle coming from a microphone is caught and filtered out, a sung note is left alone (8.0s)" },
+    { "check": "When the six filters are used up the monitor is ducked 6 dB with a notice that undoes it", "command": "npx playwright test guard", "result": "pass", "evidence": "ok 2 ... when the filters run out the voices are turned down, with a notice that can undo it (8.0s)" },
+    { "check": "Guard does nothing while micMonitor is false", "command": "npx playwright test guard", "result": "pass", "evidence": "ok 3 ... the guard only listens while the voices are in the speakers (3.3s)" },
+    { "check": "mic.panic from a remote-only phone mutes every microphone; all phones receive the mixer.state; undo on screen", "command": "npx playwright test guard", "result": "pass", "evidence": "ok 4 ... panic mute › mic.panic from any phone mutes every microphone at once and everyone is told (4.2s)" },
+    { "check": "On-screen panic button", "command": "npx playwright test guard", "result": "pass", "evidence": "ok 5 ... panic mute › the button on screen does the same (2.2s)" },
+    { "check": "Whole e2e suite", "command": "npx playwright test", "result": "pass", "evidence": "30 passed (2.7m)" }
+  ],
+  "measurements": {
+    "notchAttenuationDb": -32.1,
+    "notchFrequencyErrorHz": 0,
+    "detectionHoldMs": 300,
+    "detectorThresholds": { "minLevelDbfs": -45, "minNeighbourDb": 12, "minDominanceDb": 8, "maxFadeDb": 6, "cooldownMs": 600, "bandHz": [150, 8000] },
+    "notchQ": 30,
+    "notchSlots": 6,
+    "duckStepDb": 6,
+    "maxDuckDb": 24
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "medium", "description": "The detector's thresholds were chosen from synthetic signals, not from a real room. A real howl may start lower, drift, or sit under loud music bleed; a pure whistle or a very clean flute-like sung note would be notched as if it were feedback (the notch is narrow, so the cost of a false alarm is small).", "workaround": "DEFAULT_HOWL_OPTIONS in src/audio/howl.ts and DEFAULT_GUARD_POLICY in src/audio/guardPolicy.ts are the tuning knobs; the Reset button clears a false alarm." },
+    { "severity": "low", "description": "Two earlier full-suite runs each had one failure that was a test problem, not an app problem: a gain ramp read 8 ms too early, and an ECONNRESET from the mock hub closing an idle keep-alive connection during test cleanup. Both tests were fixed (poll for the ramp; one connection per request plus a retry) and the next full run passed 30 of 30.", "workaround": "None needed." },
+    { "severity": "low", "description": "After panic, a microphone that connects later is not muted (panic mutes the microphones that exist at that moment).", "workaround": "Press Mute all again." }
+  ],
+  "unverified": [
+    "Real acoustic feedback: nothing was played through loudspeakers. The end-to-end test sends a pure tone from a phone stand-in over WebRTC, which exercises detection, the notch and the notices, but not a real feedback loop with its delay and room response.",
+    "The duck path when a notched frequency keeps howling (unit-tested in the policy; the end-to-end test reaches the duck through the 'slots used up' path).",
+    "The automatic release of the duck after 15 s (unit-tested only).",
+    "Behaviour with music bleeding into real microphones.",
+    "How a notch sounds on a voice."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C6: queue, join overlay, remote commands, reload recovery, README"]
+}

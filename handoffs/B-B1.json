@@ -1,0 +1,80 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B1",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The server is a uv project with an app factory (create_app), configuration from KARAOKE_* environment variables, a data directory that is created on start, SQLite storage for jobs, queue and settings, and working /api/health and /api/settings. The access rule (local vs. room token, local-only PUT) and the single ApiError shape are already enforced by one middleware and one set of error handlers.",
+  "deliverables": [
+    { "path": "server/pyproject.toml", "description": "uv project; path dependency on ../contracts; dev group with pytest, pytest-timeout, httpx2" },
+    { "path": "server/karaoke_server/config.py", "description": "Config dataclass, Config.from_env(), pipeline command parsing (command line or JSON list)" },
+    { "path": "server/karaoke_server/db.py", "description": "SQLite (WAL): jobs, queue_items, settings tables; JobRecord = contract Job + server-only fields" },
+    { "path": "server/karaoke_server/errors.py", "description": "ApiException, parse_model/read_json, handlers that turn every failure into an ApiError" },
+    { "path": "server/karaoke_server/access.py", "description": "Access rule middleware: local detection, room token, plain-HTTP gate, Host and Origin checks" },
+    { "path": "server/karaoke_server/netinfo.py", "description": "Own-address detection (ifaddr), LAN IP choice, LocalAddresses cache" },
+    { "path": "server/karaoke_server/pipeline_cmd.py", "description": "Pipeline environment and process flags; PipelineDoctor runs `<pipeline> doctor` in the background for /api/health" },
+    { "path": "server/karaoke_server/proctree.py", "description": "Process-tree kill: Windows Job Object plus taskkill /T /F" },
+    { "path": "server/karaoke_server/state.py", "description": "ServerState shared by all handlers (token, settings, health)" },
+    { "path": "server/karaoke_server/app.py", "description": "create_app(config=None) with lifespan start/stop" },
+    { "path": "server/karaoke_server/api.py", "description": "REST routes (health and settings at this milestone)" },
+    { "path": "server/tests/conftest.py", "description": "Test harness: fake pipeline, local/remote clients, automatic contract validation of every REST response" },
+    { "path": "server/tests/test_b1_core.py", "description": "16 tests for configuration, database, health, settings, access rule, error shape" }
+  ],
+  "entrypoints": [
+    { "kind": "http", "name": "health", "invoke": "GET /api/health", "description": "Health (status, versions, GPU from the pipeline doctor, free disk)" },
+    { "kind": "http", "name": "settings", "invoke": "GET|PUT /api/settings", "description": "Settings, stored in SQLite; PUT is local only" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "GET", "path": "/api/health", "response": "Health" },
+      { "method": "GET", "path": "/api/settings", "response": "Settings" },
+      { "method": "PUT", "path": "/api/settings", "response": "Settings" }
+    ],
+    "wsEmits": [],
+    "wsConsumes": [],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": [
+      "fastapi==0.165.2", "starlette==1.10.0", "uvicorn==0.55.0", "websockets==17.4", "python-multipart==0.0.34",
+      "cryptography==51.0.1", "segno==1.6.6", "ifaddr==0.2.0", "pydantic==2.14.4"
+    ],
+    "system": ["Python 3.12", "uv"],
+    "modules": ["contracts>=1.0.0"],
+    "env": [
+      "KARAOKE_DATA_DIR", "KARAOKE_PIPELINE_CMD", "KARAOKE_LAN_IP", "KARAOKE_BIND_HOST", "KARAOKE_HTTPS_PORT", "KARAOKE_HTTP_PORT",
+      "KARAOKE_PLAYER_DIST", "KARAOKE_MOBILE_DIST", "KARAOKE_EXTRA_HOSTS", "KARAOKE_CORS_ORIGINS",
+      "KARAOKE_JOB_IDLE_TIMEOUT_SEC", "KARAOKE_MIN_FREE_DISK_GB", "KARAOKE_MAX_UPLOAD_MB", "KARAOKE_WORK_RETENTION_DAYS"
+    ]
+  },
+  "verification": [
+    {
+      "check": "B1 test file passes (configuration, database round trip, health incl. fake-pipeline doctor, settings persistence across a restart, access rule, error shape)",
+      "command": "cd server && uv run --no-sync pytest tests/test_b1_core.py -q",
+      "result": "pass",
+      "evidence": "16 passed in 1.76s"
+    },
+    {
+      "check": "Every REST response in the tests validates against the contract models",
+      "command": "same run; conftest.CheckedClient validates each response and prints a summary line",
+      "result": "pass",
+      "evidence": "REST contract check: 14 success bodies and 11 error bodies validated against the contract models"
+    }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "/api/health reports status 'degraded' with a 'still checking' detail for the few seconds the pipeline doctor needs after start-up.",
+      "workaround": "Poll again; the answer is cached and refreshed at most every 5 minutes, never while a job runs."
+    }
+  ],
+  "unverified": [
+    "The default pipeline command (uv run --project pipeline python -m karaoke_pipeline) was not run: the real pipeline does not exist for this agent. Only its construction is tested."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["B2: library, uploads, tracks, media with Range, lyrics edit, delete"]
+}

@@ -1,0 +1,217 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D1",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The phone page exists as a Vite + React + TypeScript app under web/mobile/, served at /m/. It reads the token from the join link, asks for a name (remembered on the device), connects with the contracts' HubClient under a storageKey so the same clientId is reused after a reload, and has clear screens for: no token, connecting, cannot reach the computer, reconnecting, karaoke screen not open, replaced by another tab, and join link no longer accepted.",
+  "deliverables": [
+    {
+      "path": "web/mobile/package.json",
+      "description": "Project, scripts (dev, mock, typecheck, build, test, test:e2e)"
+    },
+    {
+      "path": "web/mobile/vite.config.ts",
+      "description": "base /m/, port 5174, proxy for /api /media /ws to the mock hub on 8788, / redirects to /m/, @contracts alias"
+    },
+    {
+      "path": "web/mobile/src/app.ts",
+      "description": "Composition root: builds session, microphone controller, library once, outside React"
+    },
+    {
+      "path": "web/mobile/src/hub/session.ts",
+      "description": "HubClient wrapper: connection phases, reachability probe, liveness ping, forced reconnect, typed subscriptions"
+    },
+    {
+      "path": "web/mobile/src/lib/join.ts",
+      "description": "Token and name handling, device storage (name, clientId key, connId, prefs), setup URL"
+    },
+    {
+      "path": "web/mobile/src/lib/platform.ts",
+      "description": "Browser/in-app detection and microphone support assessment"
+    },
+    {
+      "path": "web/mobile/src/lib/debug.ts",
+      "description": "Test hooks: ?debug=<flag> in development builds only"
+    },
+    {
+      "path": "web/mobile/src/lib/api.ts",
+      "description": "REST client with X-Karaoke-Token header and plain-language failures"
+    },
+    {
+      "path": "web/mobile/src/ui/AppView.tsx",
+      "description": "Join form and whole-screen states"
+    },
+    {
+      "path": "web/mobile/src/ui/Shell.tsx",
+      "description": "Top bar, banners (reconnecting, no host), tab bar, toasts, rename sheet"
+    },
+    {
+      "path": "web/mobile/src/styles.css",
+      "description": "Dark phone-first design using the singer's colour from hello"
+    },
+    {
+      "path": "web/mobile/tests/unit/",
+      "description": "Vitest unit tests (join, platform, debug hooks, session, helpers, and the microphone logic used by later milestones)"
+    },
+    {
+      "path": "web/mobile/tests/host/",
+      "description": "Host stand-in page used by the end-to-end tests (not part of the build)"
+    },
+    {
+      "path": "web/mobile/tests/e2e/join.spec.ts",
+      "description": "Playwright tests for the join flow and connection states"
+    },
+    {
+      "path": "web/mobile/playwright.config.ts",
+      "description": "Headless Chrome (installed channel, no download), fake microphone flags, 360x740, starts and stops mock hub and Vite"
+    }
+  ],
+  "entrypoints": [
+    {
+      "kind": "page",
+      "name": "phone page (dev)",
+      "invoke": "cd web/mobile && npm run mock (terminal 1) && npm run dev (terminal 2), then open http://localhost:5174/m/?t=dev",
+      "description": "Development against the mock hub"
+    },
+    {
+      "kind": "page",
+      "name": "phone page (production)",
+      "invoke": "cd web/mobile && npm run build  ->  web/mobile/dist, to be hosted under /m/",
+      "description": "Static build; expects /api, /media and /ws on the same origin"
+    },
+    {
+      "kind": "cli",
+      "name": "unit tests",
+      "invoke": "cd web/mobile && npm test",
+      "description": "Vitest"
+    },
+    {
+      "kind": "cli",
+      "name": "end-to-end tests",
+      "invoke": "cd web/mobile && npm run test:e2e",
+      "description": "Playwright; starts the mock hub on 8788 and Vite on 5174 itself and stops them afterwards"
+    }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": [
+      "time.ping"
+    ],
+    "wsConsumes": [
+      "hello",
+      "error",
+      "time.pong",
+      "room.state",
+      "playback.state",
+      "mixer.state",
+      "queue.state"
+    ],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": [
+      "react==19.3.1",
+      "react-dom==19.3.1"
+    ],
+    "system": [
+      "Node 22",
+      "Google Chrome installed (used by Playwright through channel \"chrome\"; no browser is downloaded)",
+      "uv (to start the mock hub for tests)"
+    ],
+    "modules": [
+      "contracts>=1.0.0 (ts/ through the @contracts alias; mock hub for tests)"
+    ],
+    "env": [
+      "KARAOKE_HUB (optional, dev proxy target, default http://127.0.0.1:8788)",
+      "PW_CHANNEL (optional, Playwright browser channel, default chrome)"
+    ]
+  },
+  "verification": [
+    {
+      "check": "TypeScript: app, unit tests, configs and e2e sources",
+      "command": "npm run typecheck",
+      "result": "pass",
+      "evidence": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.node.json --noEmit (no output, exit 0)"
+    },
+    {
+      "check": "Unit tests (token, name, storage, platform detection, debug hooks, session phases, reconnect, CLIENT_REPLACED, 4401, liveness)",
+      "command": "npm test",
+      "result": "pass",
+      "evidence": "Test Files  10 passed (10)  Tests  169 passed (169)"
+    },
+    {
+      "check": "Join flow end to end against the mock hub at 360x740",
+      "command": "npx playwright test tests/e2e/join.spec.ts",
+      "result": "pass",
+      "evidence": "9 passed (21.0s)"
+    },
+    {
+      "check": "Same clientId after reload",
+      "command": "join.spec.ts: remembers the name and reuses the same clientId after a reload",
+      "result": "pass",
+      "evidence": "hub log: WebSocket /ws?role=phone&t=dev&name=Mia&clientId=cli_km55uvav [accepted]"
+    },
+    {
+      "check": "Replaced by another tab, and taking over again",
+      "command": "join.spec.ts: steps aside when the same singer opens in another tab",
+      "result": "pass",
+      "evidence": "ok 6 ... steps aside when the same singer opens in another tab, and can take over again (1.3s)"
+    },
+    {
+      "check": "Production build",
+      "command": "npm run build",
+      "result": "pass",
+      "evidence": "dist/assets/index-BJUa__OH.js 312.32 kB | gzip: 95.96 kB ... built in 182ms; index.html references /m/assets/..."
+    },
+    {
+      "check": "Test hooks are absent from the production bundle's global",
+      "command": "grep -c __karaoke dist/assets/*.js",
+      "result": "pass",
+      "evidence": "__karaoke in bundle: 0"
+    },
+    {
+      "check": "Token rejected by the real server (REST 401, or WebSocket close code 4401) leads to the 'no longer works' screen",
+      "command": "npm test (tests/unit/session.test.ts)",
+      "result": "pass",
+      "evidence": "session.test.ts 16 passed, including \"stops with 'expired' when the WebSocket is refused with close code 4401\" and \"... (REST probe says 401)\"; fake socket and fake probe only, because the mock hub accepts any token"
+    },
+    {
+      "check": "Ports released after the test run",
+      "command": "netstat -ano | grep LISTENING | grep -E ':(8788|5174)'",
+      "result": "pass",
+      "evidence": "no listening socket on 8788 or 5174 after the run"
+    }
+  ],
+  "measurements": {
+    "unitTests": 169,
+    "e2eTestsJoin": 9,
+    "bundleJsKb": 312,
+    "bundleJsGzipKb": 96,
+    "bundleCssKb": 20
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "HubClient.connect() called while its reconnect timer is pending opens a second socket (the pending timer still fires and overwrites this.socket), which ends in a spurious CLIENT_REPLACED. Not a contract change, but worth knowing for anyone using ws-client.ts.",
+      "workaround": "The phone page always calls close() before connect() when forcing a reconnect (Session.kick)."
+    },
+    {
+      "severity": "low",
+      "description": "HubClient does not expose the WebSocket close code, so a 4401 refusal looks like any other drop.",
+      "workaround": "The session passes a WebSocket subclass through the WebSocketImpl option to see close codes, and also probes GET /api/health with the token after 5 s without a connection."
+    }
+  ],
+  "unverified": [
+    "The 'join link no longer accepted' state against a real server (401 on REST, close code 4401 on the WebSocket): only unit-tested with fakes, because the mock hub accepts any token.",
+    "Behaviour on a real iPhone (Safari) and a real Android phone: only headless desktop Chrome with a 360x740 mobile-emulated viewport was run.",
+    "The hint shown when REST works but the WebSocket will not open (assumed to mean an untrusted certificate on iOS): the wording is an assumption, never observed."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "D2: verify microphone capture and the WebRTC offerer against the host stand-in"
+  ]
+}

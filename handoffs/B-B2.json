@@ -1,0 +1,83 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B2",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The library is scanned from <data>/library at start-up (each directory checked with validate_track) and kept as an in-memory index. Uploads, track list and detail, media with Range, lyric edits (revision check, atomic write, lyrics.original.json backup) and local-only track deletion work, and every failure answers with an ApiError.",
+  "deliverables": [
+    { "path": "server/karaoke_server/library.py", "description": "Library index, scan, atomic track.json writes, lyric edits, deletion that survives Windows file locks (.deleted marker finished at next start)" },
+    { "path": "server/karaoke_server/uploads.py", "description": "UploadStore: <data>/uploads/<uploadId>/<safe file name>, size limit, safe_filename" },
+    { "path": "server/karaoke_server/media.py", "description": "Path-safe file serving with single-range support, ETag/If-Range/If-None-Match, HEAD" },
+    { "path": "server/karaoke_server/youtube.py", "description": "extract_video_id for the usual YouTube URL forms; normalize_url" },
+    { "path": "server/karaoke_server/api.py", "description": "Routes: uploads, tracks, lyrics, delete, media (plus health/settings from B1)" },
+    { "path": "server/tests/test_b2_library.py", "description": "49 tests" }
+  ],
+  "entrypoints": [
+    { "kind": "http", "name": "uploads", "invoke": "POST /api/uploads (multipart field 'file')", "description": "Store an audio file for a later job" },
+    { "kind": "http", "name": "tracks", "invoke": "GET /api/tracks, GET /api/tracks/{id}", "description": "Summaries (newest first) and the full track document" },
+    { "kind": "http", "name": "lyrics", "invoke": "PUT /api/tracks/{id}/lyrics", "description": "Replace lyrics; 409 on a stale baseRevision; 422 when the lines break the track rules" },
+    { "kind": "http", "name": "media", "invoke": "GET|HEAD /media/{trackId}/{path}", "description": "Stems, pitch, thumbnail; Range supported" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "POST", "path": "/api/uploads", "response": "UploadResponse" },
+      { "method": "GET", "path": "/api/tracks", "response": "TrackList" },
+      { "method": "GET", "path": "/api/tracks/{id}", "response": "Track" },
+      { "method": "PUT", "path": "/api/tracks/{id}/lyrics", "response": "Track" },
+      { "method": "DELETE", "path": "/api/tracks/{id}", "response": "{}" },
+      { "method": "GET", "path": "/media/{trackId}/{path}", "response": "file" }
+    ],
+    "wsEmits": ["tracks.changed", "queue.state"],
+    "wsConsumes": [],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["python-multipart==0.0.34", "anyio==4.16.0"],
+    "system": [],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_DATA_DIR", "KARAOKE_MAX_UPLOAD_MB"]
+  },
+  "verification": [
+    {
+      "check": "B2 test file passes: scan (incl. broken/unfinished directories), 404s, media whole/ranges/conditional/HEAD, path traversal and private files refused, token rule on media, lyric edit (revision, backup, atomic write, stale 409, rule-breaking 422, add/remove lyrics, restart), delete (local only, files gone, queue cleaned, broadcast), uploads (stored, safe names, missing/empty/too large)",
+      "command": "cd server && uv run --no-sync pytest tests/test_b2_library.py -q",
+      "result": "pass",
+      "evidence": "B1+B2 together: 65 passed in 4.28s"
+    },
+    {
+      "check": "Every REST response in the tests validates against the contract models",
+      "command": "same run (conftest.CheckedClient)",
+      "result": "pass",
+      "evidence": "REST contract check: 31 success bodies and 49 error bodies validated against the contract models"
+    }
+  ],
+  "measurements": { "vramPeakMb": null, "secondsPerSongMinute": null },
+  "contractDeviations": [
+    "PUT /api/tracks/{id}/lyrics also answers 422 VALIDATION_ERROR when the new lines break the track rules (overlap, line after the end of the song). The contract only lists 409; a refused edit changes nothing on disk.",
+    "After a lyric edit the server sets lyrics.status to 'aligned' (and source to 'provided' if it was 'none'); saving an empty list sets both to 'none'. The contract does not say what an edit does to status/source, and a track with lines but status 'none' would be invalid.",
+    "An unsatisfiable Range answers 416 with an ApiError body whose code is BAD_REQUEST (416 is not in the contract's status table). Multi-range requests get the whole file (200)."
+  ],
+  "contractChangeRequests": [
+    { "schema": "rest", "change": "Document 422 on PUT /api/tracks/{id}/lyrics for lines that fail validate_track, and what an edit does to lyrics.status/source.", "reason": "The editor (Agent C) needs to know both.", "impact": "C" }
+  ],
+  "knownIssues": [
+    {
+      "severity": "low",
+      "description": "Uploads are first spooled to the system temp folder by the multipart parser and then copied into the data directory, so a large upload briefly needs twice its size.",
+      "workaround": "None needed for song-sized files; the limit is KARAOKE_MAX_UPLOAD_MB (default 1024)."
+    },
+    {
+      "severity": "low",
+      "description": "/media serves any regular file in a track directory except work/, request.json, hidden and temporary files (so track.json and lyrics.original.json are reachable too).",
+      "workaround": "Tighten to manifest-listed paths in media.resolve_media_path if that is preferred."
+    }
+  ],
+  "unverified": [
+    "The 409 for lyric edits and deletes while a job is active on the track is implemented here but tested in B3 (it needs the job runner).",
+    "Deleting a track while a browser is still downloading one of its stems (Windows file lock) was not reproduced; the code path that defers the deletion to the next start is tested only through the marker file."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["B3: job runner"]
+}

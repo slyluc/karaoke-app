@@ -1,0 +1,68 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D4",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The phone is a remote control. Transport (play, pause, restart, next, and a seek bar that follows livePosition(state, serverNow)) sends playback.command; the mixer (music, original singer, backing voices, the hear-our-voices switch, this phone's own microphone level) sends mixer.command at no more than one message per 80 ms per control while dragging and always delivers the final value; both show the host's published state, which wins over what the phone last sent. The queue is browsed from GET /api/tracks and changed with queue.command (add, remove, move). A YouTube link can be pasted (POST /api/jobs) with stage-by-stage progress from job.*, plain-language failures and retry. A panic button sends mic.panic, and a phone the host has silenced says so and can undo it.",
+  "deliverables": [
+    { "path": "web/mobile/src/ui/RemoteTab.tsx", "description": "Now playing, seek bar, transport buttons, mixer sliders, monitor switch, own microphone level, panic button" },
+    { "path": "web/mobile/src/ui/SongsTab.tsx", "description": "Queue (reorder, remove), add by link with job rows, library with search and add-to-queue" },
+    { "path": "web/mobile/src/hub/library.ts", "description": "Tracks and jobs state: REST lists, tracks.changed and job.* events, add by link, retry, dismiss, stage labels, error titles" },
+    { "path": "web/mobile/src/lib/throttle.ts", "description": "RateLimiter / KeyedRateLimiter: first value at once, then at most one per interval, final value always delivered" },
+    { "path": "web/mobile/src/lib/youtube.ts", "description": "First check of a pasted link with a helpful message for obvious mistakes" },
+    { "path": "web/mobile/src/ui/controls.tsx", "description": "Slider (pointer events, tap-to-jump, keyboard, does not hijack vertical scrolling), Switch, useHostValue (host state wins after 0.9 s)" },
+    { "path": "web/mobile/tests/e2e/remote.spec.ts", "description": "13 end-to-end tests of the remote against the host stand-in and the mock hub" },
+    { "path": "web/mobile/tests/unit/throttle.test.ts", "description": "Rate limiting with a hand-cranked clock" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "remote", "invoke": "http://localhost:5174/m/?t=dev -> Remote tab / Songs tab", "description": "Mock hub URL markers for job outcomes: fail-download, fail-oom, fallback, hang, crash" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["playback.command", "mixer.command", "queue.command", "mic.panic"],
+    "wsConsumes": ["playback.state", "mixer.state", "queue.state", "room.state", "tracks.changed", "job.updated", "job.progress", "job.completed", "job.failed", "error"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react==19.3.1", "react-dom==19.3.1"],
+    "system": ["Google Chrome installed (Playwright channel \"chrome\")", "uv (mock hub for tests)"],
+    "modules": ["contracts>=1.0.0 (REST used: GET /api/tracks, GET /api/jobs, GET /api/settings, POST /api/jobs, POST /api/jobs/{id}/retry, GET /api/health)"],
+    "env": []
+  },
+  "verification": [
+    { "check": "Remote control end to end", "command": "npx playwright test tests/e2e/remote.spec.ts", "result": "pass", "evidence": "13 passed (48.8s)" },
+    { "check": "Published host state is reflected (title, status, position, duration, three stems, monitor switch) and follows later changes; the position advances with the server clock while playing", "command": "remote.spec.ts test 1", "result": "pass", "evidence": "ok 1 ... shows the playback and mixer state the host published, and follows changes (5.6s)" },
+    { "check": "play / pause / restart / next arrive at the host stand-in in order with positionSec null", "command": "remote.spec.ts test 2", "result": "pass", "evidence": "ok 2 ... play, pause, restart and next arrive at the host, and the screen follows what the host does (1.5s)" },
+    { "check": "Seek: a tap and a drag each send exactly one {action: seek, positionSec} on release; keyboard works", "command": "remote.spec.ts test 4", "result": "pass", "evidence": "ok 4 ... the seek bar sends a seek on release (1.6s)" },
+    { "check": "Mixer slider: rate-limited while dragging, values in order, final value delivered and equal to what the screen shows and what the host holds", "command": "remote.spec.ts test 5", "result": "pass", "evidence": "[measurement] slider drag of 2229 ms with 60 pointer moves sent 27 mixer.command messages (ceiling 30)" },
+    { "check": "Host is the authority: after the phone sends 100% and the host publishes 40%, the slider shows 40%", "command": "remote.spec.ts test 6", "result": "pass", "evidence": "ok 6 ... the host is the authority: when it publishes something else, the slider follows the host (2.5s)" },
+    { "check": "micMonitor switch sends {path: micMonitor, value: false}; own level sends mics.<clientId>.gain 0..2; the hub accepts the paths", "command": "remote.spec.ts test 7", "result": "pass", "evidence": "ok 7 ... the hear-our-voices switch and this phone's own microphone level (1.3s)" },
+    { "check": "Queue: add from the library, another singer's addition shows their name, move down / up, remove; order confirmed on the host side too", "command": "remote.spec.ts test 8", "result": "pass", "evidence": "ok 8 ... queue: add from the library, reorder, remove (1.5s)" },
+    { "check": "Add by link: bad input caught locally; a real job shows 'Downloading the song · N%' ... 'Timing the lyrics' ... 'Ready to sing'; library refreshes; the new song can be queued", "command": "remote.spec.ts test 9", "result": "pass", "evidence": "ok 9 ... add a song by pasting a YouTube link, with progress, and queue it when it is ready (9.2s)" },
+    { "check": "Failed jobs: VIDEO_UNAVAILABLE shows the reason and no retry; GPU_OOM (retryable) offers 'Try again', which starts a new job", "command": "remote.spec.ts test 10", "result": "pass", "evidence": "ok 10 ... a song that cannot be processed says why; a retryable failure can be tried again (5.6s)" },
+    { "check": "Panic sends mic.panic {}; the silenced phone shows a notice and can send mics.<id>.muted = false", "command": "remote.spec.ts test 11", "result": "pass", "evidence": "ok 11 ... panic silences every microphone; a silenced phone says so and can undo it (2.9s)" },
+    { "check": "No host: transport, seek, mixer and panic are disabled; adding to the queue still works", "command": "remote.spec.ts test 13", "result": "pass", "evidence": "ok 13 ... without the karaoke screen the remote is switched off, not silently broken (975ms)" },
+    { "check": "Throttling logic", "command": "npm test (tests/unit/throttle.test.ts)", "result": "pass", "evidence": "throttle.test.ts 6 passed (part of 169 passed)" }
+  ],
+  "measurements": { "mixerSendIntervalMs": 80, "mixerMessagesDuringDrag": 27, "dragDurationMs": 2229, "pointerMovesDuringDrag": 60, "messagesPerSecondWhileDragging": 12.1 },
+  "contractDeviations": [],
+  "contractChangeRequests": [
+    { "schema": "README section 4 (prose)", "change": "Say what the host does with playback.command {action: \"play\"} when nothing is loaded, and with \"next\" when the queue is empty.", "reason": "The phone has to pick a command for its main button. It sends \"next\" when nothing is loaded and the queue has songs (labelled 'Start the first song'), \"play\" when paused, \"restart\" when the song has ended, and leaves \"next\" enabled while a song is loaded even if the queue is empty.", "impact": "C (must handle these), D" },
+    { "schema": "ws: JobProgress / Job", "change": "Consider carrying a display title in Job (for example from the request, or from the pipeline's ingest stage once known).", "reason": "Until the track exists the phone can only show 'YouTube · <video id>' for a running job.", "impact": "A, B, C, D (cosmetic)" }
+  ],
+  "knownIssues": [
+    { "severity": "low", "description": "A running job is titled 'YouTube · <video id>' until it completes and the track appears in the library.", "workaround": "See the change request above." },
+    { "severity": "low", "description": "Other people's finished or failed jobs disappear from this phone's list; only jobs started from this phone (during this visit) stay until dismissed. After a reload, this phone's earlier finished jobs are no longer listed (the songs are in the library).", "workaround": "None needed." },
+    { "severity": "low", "description": "The uploaded-file path (POST /api/uploads) is not offered on the phone; the brief asks only for YouTube links here.", "workaround": "Use the host page." }
+  ],
+  "unverified": [
+    "Touch dragging of the custom slider on real phones (tests drive it with mouse-type pointer events under Chrome's mobile emulation). The slider uses touch-action: pan-y and a 5 px slop so vertical scrolling over a slider does not change it; that behaviour was not tested with real touch input.",
+    "The remote against the real host page (Agent C) and the real server (Agent B): only the mock hub and the host stand-in were used. In particular, how the real host interprets play / next / restart in each state.",
+    "GET /api/settings from a phone on the real server (used to read useLrclibByDefault; falls back to false if refused).",
+    "job.* behaviour with the real pipeline (long stages, minutes between events): only the fake pipeline at 0.2 s per event was run."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["D5: remaining resilience tests (dead socket after backgrounding, Wi-Fi outage with the microphone on), the no-audio-output check in a running page, README"]
+}

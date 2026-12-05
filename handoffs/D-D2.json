@@ -1,0 +1,87 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D2",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The phone captures the microphone from a tap with one getUserMedia call made before any RTCPeerConnection exists, offers one send-only audio track with connId starting at 1, trickles ICE, applies the host's answer (making sure it carries a=ptime:10 and usedtx=0;stereo=0) and publishes mic.state connecting -> live. Recovery follows contracts/README.md section 5: ICE disconnected > 3 s or failed -> up to three iceRestart offers on the same connId 1 s / 2 s / 4 s apart, then rtc.hangup and a fresh connection with connId + 1; a fresh offer also follows a hostEpoch change, an rtc.hangup, and a hub reconnect. ROOM_FULL turns the microphone off with an explanation and leaves the remote working. All of it runs in headless Chrome with the fake microphone against the mock hub and a host stand-in page.",
+  "deliverables": [
+    { "path": "web/mobile/src/mic/machine.ts", "description": "Pure state machine (state, event) -> (state, effects): connId, stale filtering, restart ladder, fresh-attempt back-off, epoch/hangup/hub handling, mic.state publishing" },
+    { "path": "web/mobile/src/mic/controller.ts", "description": "Runs the effects: getUserMedia, RTCPeerConnection (sendonly transceiver), offer/answer chain, trickle ICE both ways, timers, replaceTrack, connId persistence" },
+    { "path": "web/mobile/src/mic/sdp.ts", "description": "ensureLowDelayOpus(): idempotent a=ptime:10 and usedtx=0;stereo=0 on the answer before it is applied" },
+    { "path": "web/mobile/src/mic/constraints.ts", "description": "Plain-value capture constraints; reading track.getSettings(); wire form for mic.state.constraints" },
+    { "path": "web/mobile/src/mic/captureErrors.ts", "description": "getUserMedia error names -> denied / missing / busy / unsupported / insecure / failed" },
+    { "path": "web/mobile/src/mic/view.ts", "description": "What the singer sees for each machine state, and the plain-language error copy" },
+    { "path": "web/mobile/tests/unit/machine.test.ts", "description": "48 tests of the state machine" },
+    { "path": "web/mobile/tests/unit/controller.test.ts", "description": "27 tests of the controller with a fake hub, fake getUserMedia and fake RTCPeerConnection" },
+    { "path": "web/mobile/tests/host/host.ts", "description": "Host stand-in page for the tests: joins as host, answers offers, measures level, sends mic.level, applies commands" },
+    { "path": "web/mobile/tests/e2e/mic.spec.ts", "description": "Capture order, offer, ICE, mic.state, low-delay answer, packet rate (plus the D3 screen tests)" },
+    { "path": "web/mobile/tests/e2e/recovery.spec.ts", "description": "Epoch change, host reload, host hangup, ICE restart, full ladder, hub reconnect (plus D5 tests)" },
+    { "path": "web/mobile/tests/e2e/roomfull.spec.ts", "description": "Fifth microphone against the real hub rule" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "microphone", "invoke": "http://localhost:5174/m/?t=dev -> tap \"Turn on microphone\"", "description": "Needs a host on the hub to connect to; the tests use http://localhost:5174/m/tests/host/index.html" },
+    { "kind": "page", "name": "host stand-in (tests only)", "invoke": "http://localhost:5174/m/tests/host/index.html?reset=1", "description": "Served by the Vite dev server only; not in dist/. Switches: answer=0, restarts=0, levels=0, lowdelay=0" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["rtc.offer", "rtc.ice", "rtc.hangup", "mic.state"],
+    "wsConsumes": ["rtc.answer", "rtc.ice", "rtc.hangup", "room.state", "error", "hello"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react==19.3.1", "react-dom==19.3.1"],
+    "system": ["Google Chrome installed (Playwright channel \"chrome\")", "uv (mock hub for tests)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": []
+  },
+  "verification": [
+    { "check": "State machine and controller unit tests", "command": "npm test", "result": "pass", "evidence": "Test Files  10 passed (10)  Tests  169 passed (169)" },
+    { "check": "getUserMedia called once, before RTCPeerConnection, with plain constraints (recorded inside the browser by an init script)", "command": "npx playwright test tests/e2e/mic.spec.ts", "result": "pass", "evidence": "ok 1 ... turning it on: one getUserMedia before the peer connection, an offer with connId 1, then live (7.8s)" },
+    { "check": "Offer: connId 1, one m=audio section, a=sendonly; candidates trickled with no .local names and a null end marker; host reaches connected with an audio track", "command": "same test", "result": "pass", "evidence": "same test; assertions on the host stand-in's received rtc.offer / rtc.ice and its peers()" },
+    { "check": "mic.state goes connecting -> live with constraints equal to track.getSettings()", "command": "same test", "result": "pass", "evidence": "same test; getSettings() in this Chrome: echoCancellation false, noiseSuppression false, autoGainControl false" },
+    { "check": "Applied answer carries a=ptime:10 and usedtx=0;stereo=0 even when the host does not add them; about 100 packets per second in the host's getStats", "command": "npx playwright test tests/e2e/mic.spec.ts -g \"Opus frames\"", "result": "pass", "evidence": "[measurement] packets per second at the host (host did not add ptime; the phone did): 100.0" },
+    { "check": "New host connection (hostEpoch change) triggers exactly one fresh offer with connId 2", "command": "npx playwright test tests/e2e/recovery.spec.ts", "result": "pass", "evidence": "ok 11 ... a new host page (hostEpoch change) gets a fresh offer with the next connId (4.3s)" },
+    { "check": "rtc.hangup from the host triggers a re-offer with connId + 1", "command": "same file", "result": "pass", "evidence": "ok 13 ... re-offers when the host hangs up (2.3s)" },
+    { "check": "ICE restart on the same connId after the host silently loses its end; recovers without a new connId", "command": "same file", "result": "pass", "evidence": "[measurement] ICE restart offer arrived 8088 ms after the host lost the connection; offers seen by the host: [[1,false],[1,true]]" },
+    { "check": "Three failed restarts 1 s / 2 s / 4 s apart, then rtc.hangup {connId 1, reason ice_failed}, then a fresh offer with connId 2", "command": "same file", "result": "pass", "evidence": "[measurement] gaps between restart offers and the fresh offer: 993 ms, 2001 ms, 4157 ms" },
+    { "check": "Hub reconnect (socket dropped) -> same clientId, fresh offer with connId 2, live again", "command": "same file", "result": "pass", "evidence": "ok 16 ... after a network drop it reconnects to the hub and re-offers, without a reload (3.3s)" },
+    { "check": "Fifth microphone gets ROOM_FULL from the hub (four other phones hold the slots), the remote still works, retry succeeds once a slot is free", "command": "npx playwright test tests/e2e/roomfull.spec.ts", "result": "pass", "evidence": "ok 21 ... a fifth microphone is told every slot is taken, keeps its remote, and gets in when a slot frees up (2.3s)" },
+    { "check": "Whole run of the three files", "command": "npx playwright test tests/e2e/mic.spec.ts tests/e2e/recovery.spec.ts tests/e2e/roomfull.spec.ts", "result": "pass", "evidence": "21 passed (1.8m)" },
+    { "check": "Stale connId messages ignored", "command": "npm test (machine.test.ts, controller.test.ts)", "result": "pass", "evidence": "unit level only: 'ignores answers, candidates and hangups for another connId' and 'ignores rtc messages for another connId' are among the 169 passing tests" }
+  ],
+  "measurements": {
+    "packetsPerSecondAtHost": 100.0,
+    "iceRestartOfferAfterHostLossMs": 8088,
+    "restartLadderGapsMs": [993, 2001, 4157],
+    "hostReportedDelayMsOnLoopback": 21,
+    "chromeFakeMicGetSettings": { "echoCancellation": false, "noiseSuppression": false, "autoGainControl": false, "channelCount": 2 }
+  },
+  "contractDeviations": [
+    "connId is remembered per clientId in localStorage and continues after a page reload (first offer after a reload is lastConnId + 1, not 1). The contract says connId starts at 1 and increases with every attempt; continuing the sequence keeps a host that remembers this phone's last connId from ignoring the first offer after a reload as stale. A brand-new phone still starts at 1.",
+    "Beyond the contract's ICE-state triggers the phone also treats a fresh offer that has not connected within 12 s as failed: if the answer arrived it starts the ICE restart ladder, otherwise it sends rtc.hangup {reason: \"timeout\"} and offers again with connId + 1. Fresh attempts that never connect are spaced 0 / 2 / 4 / 8 / 15 s so a broken host is not hammered.",
+    "Simultaneous triggers (rtc.hangup followed by the new room.state when a host is replaced) are collapsed into one offer by a 150 ms settle delay before each fresh offer."
+  ],
+  "contractChangeRequests": [
+    { "schema": "ws: MicConstraints", "change": "Allow null for echoCancellation, noiseSuppression and autoGainControl (boolean | null).", "reason": "The contract says mic.state.constraints reports what track.getSettings() returned, but a browser may not report all three (Safari is expected to report only echoCancellation). The phone currently has to invent booleans: an unreported value follows echoCancellation when that is known, otherwise it is sent as true. The phone's own screen shows \"not reported\" for these.", "impact": "D (sender), C (displays or uses the values); B only relays." },
+    { "schema": "README section 5 (prose)", "change": "State what a host should do with an rtc.offer whose connId is higher than expected on first contact, and that connId may continue across page reloads.", "reason": "See the first deviation. Harmless if the host simply accepts any connId >= the last one it saw from that phone.", "impact": "C" },
+    { "schema": "README section 5 (prose)", "change": "Say whether \"1 s / 2 s / 4 s apart\" means the first restart goes out immediately at the trigger (implemented here: restart, wait 1 s, restart, wait 2 s, restart, wait 4 s, give up) or after a 1 s delay.", "reason": "Both readings fit the text; C's answerer does not depend on it, but tests on either side might.", "impact": "C, D" }
+  ],
+  "knownIssues": [
+    { "severity": "low", "description": "Chrome's fake microphone reports channelCount 2 although 1 was requested (a plain, non-exact constraint, as the contract requires). The stream is still mono on the wire because the applied answer carries stereo=0.", "workaround": "None needed; channelCount is not part of mic.state." },
+    { "severity": "low", "description": "If an answer to an earlier offer arrives after an ICE-restart offer has replaced it locally, it is applied to the newer offer and that restart attempt is wasted; the next step of the ladder recovers.", "workaround": "None; the contract has no way to tie an answer to a particular offer on the same connId." },
+    { "severity": "low", "description": "Detection time for a lost connection is the browser's: about 5 s until ICE reports disconnected, plus the contract's 3 s grace, so the first restart offer leaves about 8 s after the loss (measured 8.1 s).", "workaround": "None within the contract's rules." }
+  ],
+  "unverified": [
+    "Everything on a real iPhone (Safari) and a real Android phone. Only headless desktop Chrome 158 with --use-fake-device-for-media-stream was run.",
+    "That a second getUserMedia call mutes the first track on iOS (taken from the brief; the code never makes a second call while a capture is live).",
+    "That Safari honours a=ptime:10 in the applied answer and sends about 100 packets per second (verified in Chrome only: 100.0).",
+    "That candidates carry the phone's real LAN address on a real phone because capture precedes the peer connection (in headless Chrome the candidates contained no .local names).",
+    "ICE restart over a real Wi-Fi interruption. The test makes the host drop its end silently on loopback; the restart is then answered by a new host-side peer connection, which Chrome accepted on the same connId.",
+    "The contentHint = \"music\" assignment on Safari (set only when the property exists).",
+    "Stale-connId filtering is covered by unit tests only, not end to end (the mock hub and stand-in never send stale messages)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["D3: report on the live microphone screen (its end-to-end tests are in mic.spec.ts)"]
+}

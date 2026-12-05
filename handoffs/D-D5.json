@@ -1,0 +1,104 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D5",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The phone page recovers from the things phones do. It holds a Screen Wake Lock while the microphone is on and asks again whenever the page becomes visible. On visibilitychange / pageshow it compares the capture track and the peer connection with what it believes (events can be lost in the background), and checks that the hub socket is really alive (a time.ping that must be answered within 2.5 s, otherwise it reconnects). A capture the system ended shows PAUSED with 'Tap to resume' and is swapped into the existing connection without a reload; a capture the system muted shows as paused and resumes by itself. A hub connection that drops comes back as the same client and re-offers; a reloaded or replaced host gets a fresh offer. This milestone also closes the module: README, production-bundle smoke test, and a running-browser check that the page has no audio output path.",
+  "deliverables": [
+    { "path": "web/mobile/src/lib/wakeLock.ts", "description": "WakeLockKeeper: hold while wanted, re-request on return, report unsupported / refused" },
+    { "path": "web/mobile/src/app.ts", "description": "Page-level wiring: visibilitychange, pageshow (bfcache), online -> wake lock refresh, microphone health check, socket liveness check" },
+    { "path": "web/mobile/src/hub/session.ts", "description": "checkAlive() (ping with deadline), kick() (close then connect), periodic liveness every 15 s while visible, reachability probe" },
+    { "path": "web/mobile/src/mic/controller.ts", "description": "checkHealth(): track readyState / muted and ICE state compared with the machine; ended / mute / unmute handlers; replaceTrack on resume" },
+    { "path": "web/mobile/tests/e2e/recovery.spec.ts", "description": "13 tests: host change, host reload, hangup, ICE restart, ladder, socket drop, Wi-Fi outage with the microphone on, dead socket after backgrounding, tap to resume, system mute, wake lock (instrumented and real)" },
+    { "path": "web/mobile/tests/e2e/noaudio.spec.ts", "description": "Uses the whole app, then checks that nothing able to make sound was ever created and that the peer connection only sends" },
+    { "path": "web/mobile/tests/e2e-build/build.spec.ts", "description": "Production bundle through vite preview: loads under /m/, microphone goes live against an inline host, hooks inert, all requests same-origin" },
+    { "path": "web/mobile/playwright.build.config.ts", "description": "Playwright config for the bundle smoke test" },
+    { "path": "web/mobile/README.md", "description": "Dev setup, scripts, layout, connection phases, the microphone state machine, resilience, hooks, tests, and what could only be assumed for iOS" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "everything", "invoke": "cd web/mobile && npm run test:all", "description": "npm test, npm run test:e2e, npm run test:e2e:build (about 6 minutes; starts and stops the mock hub on 8788 and Vite on 5174)" },
+    { "kind": "page", "name": "built app", "invoke": "web/mobile/dist/ served under /m/ with /api, /media and /ws on the same origin", "description": "What the server (Agent B, milestone B6) should host. index.html references /m/assets/*" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["time.ping (liveness, in addition to the hub client's clock sync)", "rtc.offer", "rtc.ice", "rtc.hangup", "mic.state", "playback.command", "mixer.command", "queue.command", "mic.panic"],
+    "wsConsumes": ["hello", "error", "time.pong", "room.state", "playback.state", "mixer.state", "queue.state", "mic.level", "rtc.answer", "rtc.ice", "rtc.hangup", "tracks.changed", "job.updated", "job.progress", "job.completed", "job.failed"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react==19.3.1", "react-dom==19.3.1"],
+    "system": ["Node 22", "Google Chrome installed (Playwright channel \"chrome\"; no browser download)", "uv (mock hub for tests)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_HUB (optional dev proxy target)", "PW_CHANNEL (optional, default chrome)", "DEBUG_HUB (optional, show server output in test runs)"]
+  },
+  "verification": [
+    { "check": "Unit tests", "command": "npm test", "result": "pass", "evidence": "Test Files  10 passed (10)  Tests  169 passed (169)" },
+    { "check": "Complete end-to-end suite against the mock hub (join 9, mic 10, noaudio 1, recovery 13, remote 13, roomfull 1, states 30)", "command": "npm run test:e2e", "result": "pass", "evidence": "77 passed (5.1m)" },
+    { "check": "Production build and bundle smoke test", "command": "npm run test:e2e:build", "result": "pass", "evidence": "built in 183ms ... 3 passed (12.9s)" },
+    { "check": "Wake lock: requested when the microphone goes on, not before; dropped while hidden; requested again on return; released when the microphone is turned off", "command": "recovery.spec.ts: coming back from the background ...", "result": "pass", "evidence": "included in 77 passed (requests counted through a controllable navigator.wakeLock)" },
+    { "check": "Real navigator.wakeLock in the test browser", "command": "recovery.spec.ts: asks the browser for the real screen wake lock", "result": "pass", "evidence": "[measurement] navigator.wakeLock.request(\"screen\") in headless Chrome: held" },
+    { "check": "A capture that died while the page was hidden (no event delivered) is noticed on return and resumed with a tap, without a reload", "command": "same test as the wake lock one", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "Tap to resume swaps a new capture into the same peer connection: second getUserMedia only after the first track ended, still one RTCPeerConnection, no new offer, host hears sound again", "command": "recovery.spec.ts: tap to resume after the phone ends the capture", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "System mute / unmute of the track", "command": "recovery.spec.ts: a capture paused by the phone ...", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "Wi-Fi outage with the microphone on: says it is reconnecting, then live again by itself with connId 2, same clientId, same document, one getUserMedia", "command": "recovery.spec.ts: the Wi-Fi goes away for a while ...", "result": "pass", "evidence": "[measurement] live again 5891 ms after the network returned (includes the reconnect back-off, up to 8 s)" },
+    { "check": "Dead socket after backgrounding (looks open, passes nothing): detected by an unanswered ping on visibilitychange and replaced", "command": "recovery.spec.ts: back from the background with a socket that looks open but is dead", "result": "pass", "evidence": "[measurement] fresh offer 2937 ms after the page became visible with a dead socket" },
+    { "check": "Host page reload", "command": "recovery.spec.ts: survives the host page reloading", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "Reconnecting banner, 'Still trying' help after 5 s, and back by itself when the network returns", "command": "states.spec.ts: reconnecting, then still trying", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "No audio output path in a running page: no AudioContext, Audio object, media element or play() call across the whole flow; no audio/video/iframe elements; one transceiver, sendonly / sendonly; zero inbound packets; the recorder itself is shown to work", "command": "noaudio.spec.ts", "result": "pass", "evidence": "included in 77 passed" },
+    { "check": "No audio output path in the source", "command": "npm test (tests/unit/no-audio-output.test.ts)", "result": "pass", "evidence": "no-audio-output.test.ts 12 passed" },
+    { "check": "Layout holds at 360 px: no horizontal scrolling in any of the 38 screenshotted states, nor on the join, mic, remote and songs screens during the functional tests", "command": "states.spec.ts, join.spec.ts, mic.spec.ts, remote.spec.ts (expectNoHorizontalScroll)", "result": "pass", "evidence": "included in 77 passed; 38 PNGs in web/mobile/test-results/screens/" },
+    { "check": "Production bundle: loads from /m/, joins, microphone goes live against an inline host, ?debug= flags ignored, window.__karaoke absent, every request and socket same-origin", "command": "tests/e2e-build/build.spec.ts", "result": "pass", "evidence": "ok 1 ... the built app loads from /m/, joins, and its microphone goes live (3.9s); ok 2 ... the test hooks do nothing in a production build (853ms)" },
+    { "check": "Servers stopped and ports free after the runs", "command": "netstat -ano | grep LISTENING | grep -E ':(8788|5174)'", "result": "pass", "evidence": "no output after npm run test:e2e and after npm run test:e2e:build" },
+    { "check": "Nothing outside web/mobile/ and handoffs/D-* was written", "command": "find contracts -newer handoffs/TEMPLATE.json -type f (excluding .venv, __pycache__, node_modules, .pytest_cache)", "result": "pass", "evidence": "no files listed" }
+  ],
+  "measurements": {
+    "unitTests": 169,
+    "e2eTests": 77,
+    "e2eBuildTests": 3,
+    "e2eDurationMin": 5.1,
+    "packetsPerSecondAtHost": 99.9,
+    "iceRestartOfferAfterHostLossMs": 8749,
+    "restartLadderGapsMs": [981, 2002, 4161],
+    "liveAgainAfterNetworkReturnMs": 5891,
+    "freshOfferAfterWakeWithDeadSocketMs": 2937,
+    "wakeLockInHeadlessChrome": "held",
+    "hostReportedDelayMsOnLoopback": "21-90 across runs (jitter buffer of the receiving tab; not a phone measurement)",
+    "bundleJsKb": 312,
+    "bundleJsGzipKb": 96,
+    "bundleCssKb": 21
+  },
+  "contractDeviations": [
+    "The phone sends an extra time.ping when the page becomes visible, when the network comes back, and every 15 s while visible, and reconnects if nothing arrives within the deadline. This is within the contract (any client may send time.ping) but is behaviour the hub client does not have by itself."
+  ],
+  "contractChangeRequests": [
+    { "schema": "ts/ws-client.ts (HubClient)", "change": "Expose the close code of the last socket (or map 4401 to fatalCode UNAUTHORIZED), and make connect() cancel a pending reconnect timer.", "reason": "A 4401 refusal is currently indistinguishable from a network drop, and connect() during a pending reconnect leaves two sockets (the second replaces the first on the hub, which comes back as CLIENT_REPLACED). The phone works around both (a WebSocket subclass passed as WebSocketImpl; always close() before connect()).", "impact": "C and D (both use the client); no wire change" },
+    { "schema": "ts/ws-client.ts (HubClient)", "change": "Optional: built-in liveness (treat a missing time.pong as a dead socket).", "reason": "Phones returning from the background can hold sockets that never report closing. The phone implements this itself in Session.checkAlive.", "impact": "C and D; no wire change" }
+  ],
+  "knownIssues": [
+    { "severity": "medium", "description": "No real phone has run this page. Every iPhone-specific behaviour is an assumption handled defensively; the list is in web/mobile/README.md ('What could only be assumed for iOS').", "workaround": "Phase 2 with real phones. The ?debug= hooks let each handled state be looked at on the phone itself when using a development build." },
+    { "severity": "low", "description": "On one machine the audio path between two tabs cannot be cut, so 'connection lost' is the host stand-in dropping its end silently and 'Wi-Fi gone' is the phone's WebSocket failing in a Playwright route. During the simulated outage the phone's audio leg only dies because the hub tells the host the phone left.", "workaround": "Repeat with a real Wi-Fi interruption in Phase 2." },
+    { "severity": "low", "description": "After an outage the phone waits for the hub client's reconnect back-off (up to 8 s) unless the browser fires 'online' or the page becomes visible, which trigger an immediate attempt.", "workaround": "None needed; measured 5.9 s and 9.5 s in two runs." },
+    { "severity": "low", "description": "One end-to-end test failed once in a full run while the machine was busy with the other agents' work (it read the host's log before two messages had arrived). The test was at fault; all host-side observations now poll. The following full run passed 77 of 77.", "workaround": "Fixed." },
+    { "severity": "low", "description": "Running the mock hub with the documented uv command writes Python bytecode caches under contracts/ (git-ignored). No tracked file in contracts/ was changed.", "workaround": "None needed." }
+  ],
+  "unverified": [
+    "iPhone (Safari): whether capture is ended or only muted when the phone locks, the page is backgrounded or a call arrives; whether 'ended' / 'mute' events are delivered; whether replaceTrack with a new capture resumes sound on the existing connection; whether a tap is needed to capture again. The code handles all of these, none was observed.",
+    "iPhone: Screen Wake Lock behaviour (iOS 16.4+), including in low-power mode. In headless Chrome the real API returned 'held'.",
+    "iPhone and Android: sockets going dead in the background and the 2.5 s ping deadline being a good value on a real Wi-Fi network.",
+    "iPhone: WebSocket failing against an untrusted certificate while the page itself loaded (the 'open the setup page' hint for that case is a guess).",
+    "A real Wi-Fi drop and return, and a real server restart (the mock hub was not restarted during tests).",
+    "pageshow with persisted = true (back/forward cache restore): wired, not exercised by a test.",
+    "Integration with the real server (token check, HTTPS, /m/ hosting) and the real host page.",
+    "Long sessions (hours), battery and heat on real phones.",
+    "Browsers other than Chrome 158: no Firefox, Safari or Samsung Internet run."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "Orchestrator / Agent B: host web/mobile/dist under /m/ (base is /m/, assets under /m/assets/).",
+    "Orchestrator: decide on the contract change requests in D-D2.json, D-D4.json and this file (none blocks the phone page).",
+    "Phase 2 with real phones: work through the README table 'What could only be assumed for iOS', confirm about 100 packets per second from Safari, confirm candidates without .local names, measure mouth-to-speaker delay.",
+    "Phase 3 (D6): pitch detection worklet, score_only fallback, teleprompter and scores. The machine already reports through micStatus(); PhoneInfo.mic 'score_only' is already displayed for other singers."
+  ]
+}

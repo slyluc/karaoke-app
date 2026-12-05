@@ -1,0 +1,127 @@
+{
+  "handoffVersion": 1,
+  "agent": "B",
+  "module": "server",
+  "milestone": "B5",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The server creates its own root CA once and issues a leaf certificate that is re-issued whenever the machine's names or addresses change. `python -m karaoke_server` runs HTTPS on 8443 and plain HTTP on 8080 in one process: other devices get only the setup page and the CA download from 8080, this computer gets the whole app there. /api/session returns the join and setup links with real QR codes. A real start on this machine (loopback bind, scratch data directory) answered on both listeners with the generated CA as the only trust root, and stopped cleanly.",
+  "deliverables": [
+    { "path": "server/karaoke_server/certs.py", "description": "ensure_certificates(): root CA (kept), leaf (SANs with IP-type entries, serverAuth, SHA-256, RSA 2048, 397 days), re-issue rules" },
+    { "path": "server/karaoke_server/setup_page.py", "description": "Self-contained /setup page (iPhone and Android steps, Wi-Fi notes, DHCP reservation), qr_svg()" },
+    { "path": "server/karaoke_server/pages.py", "description": "Routes /setup, /ca.crt, /ca.pem" },
+    { "path": "server/karaoke_server/run.py", "description": "Start command: two uvicorn listeners on our own sockets, one lifespan, signal handling, address watcher with live certificate reload, token redaction in logs" },
+    { "path": "server/karaoke_server/__main__.py", "description": "python -m karaoke_server / karaoke-server" },
+    { "path": "server/karaoke_server/netinfo.py", "description": "LAN address detection (ifaddr), KARAOKE_LAN_IP override, local-address test" },
+    { "path": "server/karaoke_server/state.py", "description": "join_url, setup_url, session_info, certificates" },
+    { "path": "server/tools/smoke_check.py", "description": "Real-start check against both listeners (loopback only)" },
+    { "path": "server/tests/test_b5_tls.py", "description": "12 tests" }
+  ],
+  "entrypoints": [
+    { "kind": "cli", "name": "start", "invoke": "uv run --project server python -m karaoke_server", "description": "Starts both listeners; Ctrl+C stops" },
+    { "kind": "cli", "name": "smoke check", "invoke": "uv run --project server python server/tools/smoke_check.py", "description": "Starts the server on 127.0.0.1 with a throw-away data directory and checks both listeners" },
+    { "kind": "page", "name": "setup", "invoke": "http://<lan-ip>:8080/setup", "description": "Certificate setup page for phones" },
+    { "kind": "http", "name": "session", "invoke": "GET /api/session", "description": "SessionInfo with QR codes (local only)" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "GET", "path": "/api/session", "response": "SessionInfo" },
+      { "method": "GET", "path": "/setup", "response": "HTML" },
+      { "method": "GET", "path": "/ca.crt", "response": "CA certificate, DER (application/x-x509-ca-cert; ?download=1 sends it as a file)" },
+      { "method": "GET", "path": "/ca.pem", "response": "CA certificate, PEM" }
+    ],
+    "wsEmits": [],
+    "wsConsumes": [],
+    "cli": ["python -m karaoke_server [--verbose] [--version]"]
+  },
+  "dependencies": {
+    "runtime": ["cryptography==51.0.1", "segno==1.6.6", "ifaddr==0.2.0", "uvicorn==0.55.0", "websockets==17.4"],
+    "system": ["Windows firewall must allow inbound TCP 8443 and 8080 on private networks for phones (script for the user in B6; not applied by this agent)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["KARAOKE_LAN_IP", "KARAOKE_BIND_HOST", "KARAOKE_HTTPS_PORT", "KARAOKE_HTTP_PORT", "KARAOKE_EXTRA_HOSTS", "KARAOKE_DATA_DIR"]
+  },
+  "verification": [
+    {
+      "check": "A test inspects the generated leaf: SANs (DNS localhost/hostname/hostname.local, IP-type entries for 127.0.0.1, ::1 and every given IPv4), RSA >= 2048, SHA-256, validity <= 825 days, EKU serverAuth, not a CA, signed by the CA; CA has basicConstraints CA with pathLen 0",
+      "command": "cd server && uv run --no-sync pytest tests/test_b5_tls.py -q",
+      "result": "pass",
+      "evidence": "12 passed in 5.02s"
+    },
+    {
+      "check": "TLS handshakes in memory with a client that trusts only the generated CA and checks the name: accepted for localhost, 127.0.0.1, the LAN addresses and the hostname; refused for another address and for example.com",
+      "command": "pytest tests/test_b5_tls.py::test_leaf_certificate_follows_the_rules",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "CA is kept byte-for-byte while the leaf is re-issued for a new address set, a new hostname, near expiry, or a missing/damaged leaf",
+      "command": "pytest tests/test_b5_tls.py -k 'ca_is_kept or renewed'",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "Plain listener: a non-local client gets /setup, /ca.crt, /ca.pem; pages redirect to /setup; /api and /media answer 403 even with the token; a local client gets the whole app",
+      "command": "pytest tests/test_b5_tls.py -k plain_listener",
+      "result": "pass",
+      "evidence": "included in the 12 passed"
+    },
+    {
+      "check": "Real start on this machine: http://localhost:8080/api/health and https://localhost:8443/api/health (generated CA as the only trust root) answer, the setup page renders, the server is stopped afterwards",
+      "command": "uv run --no-sync --project server python server/tools/smoke_check.py --data-dir \"<scratchpad>/smoke data\"",
+      "result": "pass",
+      "evidence": "PASS  https health with the generated CA as trust root: 200 status=degraded verify_mode=CERT_REQUIRED check_hostname=True | PASS  setup page renders: 200 text/html; charset=utf-8 7989 bytes, title found | PASS  clean stop: exit code 0 after 1.3 s, socket closed with 1001, ports freed: True | All 11 checks passed."
+    },
+    {
+      "check": "Whole suite after resuming from the pause",
+      "command": "cd server && uv run --no-sync pytest -q",
+      "result": "pass",
+      "evidence": "117 passed in 104.10s (0:01:44); REST contract check: 1949 success bodies and 79 error bodies validated against the contract models"
+    }
+  ],
+  "measurements": {
+    "vramPeakMb": null,
+    "secondsPerSongMinute": null,
+    "startupSecondsFirstRun": 2.4,
+    "shutdownSeconds": 1.3,
+    "leafValidityDays": 397,
+    "caValidityDays": 3650
+  },
+  "contractDeviations": [
+    "SessionInfo.setupUrl carries the room token (http://<ip>:8080/setup?t=<token>). The setup page shows the join link and its QR code only to a visitor who brings the token or sits at the karaoke computer; otherwise anyone on the Wi-Fi could read the token from the open setup page.",
+    "The certificate also covers ::1, <hostname>.local and any name in KARAOKE_EXTRA_HOSTS, in addition to what the brief lists.",
+    "The server also listens on [::1] for both ports (loopback only) when bound to an IPv4 address, because 'localhost' resolves to ::1 first on Windows.",
+    "QR codes have a white background, a 4-module quiet zone, and both width/height and a viewBox (the mock hub's have a transparent background, a 2-module border and no viewBox)."
+  ],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    {
+      "severity": "medium",
+      "description": "The CA private key (data/certs/ca.key) is stored unencrypted. Anyone who copies it can create certificates that the phones which installed the CA will trust for any site. The CA has pathLen 0 but no name constraints.",
+      "workaround": "Keep the data folder private; deleting data/certs creates a new CA (phones then repeat the setup and should remove the old profile). Adding X.509 name constraints (private address ranges + the hostname) would limit the damage, but must be tried on a real iPhone and Android phone first."
+    },
+    {
+      "severity": "medium",
+      "description": "The certificate install steps and the three download variants (/ca.crt inline for iPhone, /ca.crt?download=1 as a saved file for Android, /ca.pem) follow current platform behaviour as understood by this agent; none was tried on a real phone.",
+      "workaround": "Phase 2: one iPhone and one Android phone through /setup; adjust setup_page.py and pages.py if a step differs."
+    },
+    {
+      "severity": "low",
+      "description": "The first start generates two RSA keys (about 2 s). Link-local 169.254.x.x addresses of unused adapters are included in the certificate, so the leaf can be re-issued when such an adapter comes or goes; phones are not affected.",
+      "workaround": "None needed."
+    },
+    {
+      "severity": "low",
+      "description": "The start banner prints the join link with the room token on the console (log lines have it redacted).",
+      "workaround": "The console is on the host's own PC; remove the line in run.banner() if the output is ever captured somewhere shared."
+    }
+  ],
+  "unverified": [
+    "Listening on all interfaces (the default KARAOKE_BIND_HOST=0.0.0.0) was not run: it makes Windows ask a firewall question, which this agent must not answer. The real start used KARAOKE_BIND_HOST=127.0.0.1.",
+    "Access from a real phone: reaching the PC over Wi-Fi, installing and trusting the CA on iOS and Android, microphone permission on the HTTPS page.",
+    "The address watcher (re-issue + ssl context reload when the DHCP lease changes) is implemented but was not exercised: it needs the machine's address to change while the server runs.",
+    "Ctrl+C in an interactive console (the smoke check sends Ctrl+Break, which takes the same handler).",
+    "TLS with real browsers; only Python's ssl module and the websockets client were used."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["B6: static hosting, README, firewall script"]
+}

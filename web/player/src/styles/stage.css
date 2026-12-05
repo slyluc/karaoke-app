@@ -1,0 +1,794 @@
+/* ------------------------------------------------------------------ the karaoke screen */
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.stage--quiet {
+  cursor: none;
+}
+
+/* The mixer sheet docks on the right: the stage makes room so the words stay centred in what is left. */
+.stage--with-sheet {
+  padding-right: calc(min(25rem, 100vw - 1.5rem) + 0.75rem);
+}
+
+@media (max-width: 900px) {
+  .stage--with-sheet {
+    padding-right: 0;
+  }
+}
+
+/* Stage light: one cool wash from above, one warm glow from the wings. Nothing moves. */
+.stage__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(85% 60% at 50% -12%, rgba(88, 60, 168, 0.6) 0%, transparent 64%),
+    radial-gradient(45% 50% at 0% 100%, rgba(255, 79, 139, 0.14) 0%, transparent 70%),
+    radial-gradient(45% 50% at 100% 100%, rgba(255, 178, 36, 0.1) 0%, transparent 70%),
+    var(--ink-950);
+}
+
+.stage__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* A soft vignette keeps the eye on the words. */
+  background: radial-gradient(75% 65% at 50% 48%, transparent 55%, rgba(8, 7, 12, 0.6) 100%);
+}
+
+.stage__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: clamp(1.25rem, 2.6vw, 2.75rem) clamp(1.5rem, 3.2vw, 3.5rem) 0;
+  transition: opacity 600ms var(--ease);
+}
+
+.stage__song {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.stage__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 1.9vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.stage__artist {
+  color: var(--text-muted);
+  font-size: clamp(0.95rem, 1.15vw, 1.35rem);
+}
+
+.stage__requested {
+  color: var(--marigold);
+}
+
+.stage__corner {
+  display: grid;
+  justify-items: end;
+  gap: 0.6rem;
+}
+
+.stage__clock {
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 1.5vw, 1.8rem);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.stage__clock-total {
+  color: var(--text-faint);
+}
+
+/* Song progress as a hairline along the top edge: visible from the sofa, never in the way. */
+.stage__hairline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: rgba(245, 239, 228, 0.07);
+}
+
+.stage__hairline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(var(--progress, 0));
+  background: var(--marigold);
+}
+
+.stage__center {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 0;
+  padding: 0 clamp(1.5rem, 5vw, 6rem);
+}
+
+.stage__loading {
+  display: grid;
+  gap: 1rem;
+  width: min(28rem, 70vw);
+  text-align: center;
+}
+
+.stage__loading-label {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.stage__bottom {
+  padding: 0 clamp(1rem, 2.4vw, 2.5rem) clamp(1rem, 1.8vw, 2rem);
+  transition:
+    opacity 600ms var(--ease),
+    transform 600ms var(--ease);
+}
+
+.stage--quiet .stage__bottom {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.stage--quiet .stage__bottom:focus-within {
+  opacity: 1;
+  transform: none;
+}
+
+.stage--quiet .stage__top {
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------------ control bar */
+
+.controlbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem 1.1rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: rgba(17, 15, 25, 0.78);
+  backdrop-filter: blur(14px);
+}
+
+.controlbar__group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.controlbar__group:empty {
+  display: none;
+}
+
+.controlbar__seek {
+  flex: 1;
+  min-width: 6rem;
+}
+
+.controlbar__time {
+  min-width: 2.6rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.play-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--marigold);
+  color: var(--ink-950);
+  transition:
+    transform var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.play-btn:hover:not(:disabled) {
+  background: #ffc24f;
+  transform: scale(1.05);
+}
+
+.play-btn:disabled {
+  background: var(--ink-600);
+  color: var(--text-faint);
+}
+
+.play-btn svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* ------------------------------------------------------------------ now playing (library footer) */
+
+.nowplaying {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 clamp(1.25rem, 3vw, 3rem) 1.1rem;
+  padding: 0.6rem 0.75rem 0.6rem 1.2rem;
+  border: 1px solid rgba(255, 178, 36, 0.28);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(0deg, var(--marigold-soft), var(--marigold-soft)), var(--ink-800);
+}
+
+.nowplaying__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nowplaying__label {
+  margin-right: 0.6rem;
+  color: var(--marigold);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nowplaying__title {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.1rem;
+}
+
+/* ------------------------------------------------------------------ side sheet (mixer) */
+
+.sheet {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, calc(100vw - 1.5rem));
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-l);
+  background: rgba(22, 19, 32, 0.94);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(calc(100% + 1.5rem));
+  visibility: hidden;
+  transition:
+    transform var(--medium) var(--ease),
+    visibility 0s linear var(--medium);
+}
+
+.sheet--open {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform var(--medium) var(--ease),
+    visibility 0s;
+}
+
+.sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.1rem 1rem 0.6rem 1.4rem;
+}
+
+.sheet__header h2 {
+  font-size: 1.6rem;
+}
+
+.sheet__body {
+  display: grid;
+  align-content: start;
+  gap: 1.4rem;
+  padding: 0.4rem 1.4rem 1.6rem;
+  overflow-y: auto;
+}
+
+.sheet__section {
+  display: grid;
+  gap: 1rem;
+}
+
+.sheet__section + .sheet__section {
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.sheet__section h3 {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.fader {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.fader__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.fader__label {
+  font-weight: 600;
+}
+
+.fader__value {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.fader__hint {
+  color: var(--text-faint);
+  font-size: 0.82rem;
+}
+
+.fader--disabled .fader__label {
+  color: var(--text-faint);
+}
+
+/* ------------------------------------------------------------------ title card */
+
+.titlecard {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 80vw;
+  text-align: center;
+  animation: rise 500ms var(--ease);
+}
+
+.titlecard__title {
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 6vw, 7rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.titlecard__artist {
+  color: var(--text-muted);
+  font-size: clamp(1.2rem, 2vw, 2.2rem);
+}
+
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.titlecard__note {
+  justify-self: center;
+  max-width: 32rem;
+  color: var(--text-muted);
+  font-size: clamp(1rem, 1.3vw, 1.5rem);
+}
+
+/* ------------------------------------------------------------------ lyrics */
+
+.lyrics {
+  display: grid;
+  grid-template-rows: auto auto;
+  justify-items: center;
+  gap: clamp(1rem, 2.4vh, 2.5rem);
+  width: 100%;
+  text-align: center;
+}
+
+.lyrics__main {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  /* Room for two rows of large type, so a wrapped line does not push the layout around. */
+  min-height: calc(clamp(2.4rem, 5.6vw, 6.6rem) * 2.6);
+}
+
+.lyrics__line {
+  display: grid;
+  justify-items: center;
+  gap: clamp(0.5rem, 1.2vh, 1.1rem);
+  animation: line-in 320ms var(--ease);
+}
+
+.lyrics__next {
+  min-height: calc(clamp(1.4rem, 2.9vw, 3.4rem) * 1.3);
+}
+
+.lyric-line {
+  max-width: min(92vw, 30em);
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.lyric-line--main {
+  font-size: clamp(2.4rem, 5.6vw, 6.6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--lyric-unsung);
+  filter: drop-shadow(0 0.06em 0.5em rgba(8, 7, 12, 0.85));
+}
+
+.lyric-line--next {
+  font-size: clamp(1.4rem, 2.9vw, 3.4rem);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--cream);
+  opacity: 0.4;
+  animation: next-in 420ms var(--ease);
+}
+
+/*
+ * One word. The wipe is a hard-edged gradient clipped to the glyphs: everything left of
+ * --p is sung (marigold), everything right of it is still to come (cream).
+ */
+.lw {
+  --p: 0%;
+  display: inline-block;
+  padding: 0.06em 0;
+  background-image: linear-gradient(90deg, var(--lyric-sung) var(--p), var(--lyric-unsung) var(--p));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+@keyframes next-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Countdown: three dots that go out one per second before a line that follows a silence. */
+.countdown {
+  display: flex;
+  gap: 0.7em;
+  height: 1em;
+  font-size: clamp(0.9rem, 1.5vw, 1.7rem);
+  visibility: hidden;
+}
+
+.countdown--on {
+  visibility: visible;
+}
+
+.countdown span {
+  --life: 0;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: var(--marigold);
+  opacity: var(--life);
+  transform: scale(calc(0.35 + 0.65 * var(--life)));
+}
+
+/* Instrumental break */
+.break {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  animation: line-in 400ms var(--ease);
+}
+
+.break__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  height: clamp(2.4rem, 5vw, 5rem);
+}
+
+.break__bars span {
+  width: clamp(0.45rem, 0.8vw, 0.9rem);
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--marigold);
+  transform-origin: bottom center;
+  animation: sway 1.9s ease-in-out infinite alternate;
+}
+
+.break__bars span:nth-child(1) {
+  animation-delay: -0.2s;
+}
+
+.break__bars span:nth-child(2) {
+  animation-delay: -1.1s;
+}
+
+.break__bars span:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+.break__bars span:nth-child(4) {
+  animation-delay: -1.5s;
+}
+
+.break__bars span:nth-child(5) {
+  animation-delay: -0.9s;
+}
+
+.stage:not([data-status="playing"]) .break__bars span {
+  animation-play-state: paused;
+}
+
+@keyframes sway {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.break__label {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.6vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.break__meter {
+  position: relative;
+  width: min(22rem, 50vw);
+  height: 0.35rem;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 239, 228, 0.12);
+  overflow: hidden;
+}
+
+.break__fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(var(--progress, 0));
+  background: var(--cream);
+}
+
+.break__remaining {
+  color: var(--text-muted);
+  font-size: clamp(0.95rem, 1.2vw, 1.4rem);
+}
+
+.outro__note {
+  font-size: clamp(3rem, 7vw, 8rem);
+  color: var(--text-faint);
+}
+
+/* Lyric timing nudge */
+.offset {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0 0.2rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+}
+
+.offset .icon-btn {
+  width: 2.3rem;
+  height: 2.3rem;
+}
+
+.offset__readout {
+  display: grid;
+  justify-items: center;
+  min-width: 6.4rem;
+  line-height: 1.15;
+}
+
+.offset__label {
+  color: var(--text-faint);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.offset__value {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ microphones */
+
+.meter {
+  --level: 0;
+  --meter-color: var(--marigold);
+  position: relative;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--ink-600);
+  overflow: hidden;
+}
+
+.meter__fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(var(--level));
+  border-radius: inherit;
+  background: var(--meter-color);
+}
+
+.meter[data-clipping="true"] .meter__fill {
+  background: var(--danger);
+}
+
+.meter--compact {
+  width: 3rem;
+  height: 0.35rem;
+}
+
+.mic-list {
+  display: grid;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mic {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.85rem 0.95rem 1rem;
+  border-radius: var(--radius-m);
+  background: var(--ink-750);
+}
+
+.mic--muted .meter,
+.mic--muted .fader {
+  opacity: 0.45;
+}
+
+.mic__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "dot name mute"
+    "dot status mute";
+  align-items: center;
+  column-gap: 0.65rem;
+}
+
+.mic__dot {
+  grid-area: dot;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+}
+
+.mic__name {
+  grid-area: name;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mic__status {
+  grid-area: status;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.mic__head .icon-btn {
+  grid-area: mute;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 40vw;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem 0.35rem 0.6rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: rgba(17, 15, 25, 0.7);
+  font-size: clamp(0.8rem, 0.95vw, 1.1rem);
+  font-weight: 600;
+}
+
+.chip--muted {
+  color: var(--text-faint);
+}
+
+.chip svg {
+  width: 1em;
+  height: 1em;
+}
+
+.chip__name {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ feedback guard */
+
+.guard {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-m);
+}
+
+.guard[data-notches]:not([data-notches=""]),
+.guard:not([data-duck-db="0"]) {
+  border-color: rgba(255, 178, 36, 0.4);
+  background: var(--marigold-soft);
+}
+
+.guard__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.guard__row > svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--teal);
+}
+
+.guard__title {
+  font-weight: 650;
+}
+
+.chip--panic {
+  cursor: pointer;
+  color: var(--danger);
+  border-color: rgba(255, 98, 87, 0.4);
+  transition: background var(--fast) var(--ease);
+}
+
+.chip--panic:hover {
+  background: var(--danger-soft);
+}

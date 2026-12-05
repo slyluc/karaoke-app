@@ -1,0 +1,76 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C4",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The host answers phone microphone offers over WebRTC following contracts section 5: one RTCPeerConnection per phone, connId rules, an answer munged to a=ptime:10 and usedtx=0;stereo=0, trickled ICE, teardown on hangup and when a phone leaves the room. Each stream goes to a muted <audio> element and into a per-microphone chain (high-pass, noise gate, gain/mute, dry + reverb) on a limited bus whose monitor gain follows micMonitor. Levels are metered on screen and sent back as mic.level five times a second with the delay measured from getStats().",
+  "deliverables": [
+    { "path": "web/player/src/rtc/sdp.ts", "description": "Pure SDP munging of the answer: a=ptime:10 and usedtx=0;stereo=0 on the Opus fmtp line" },
+    { "path": "web/player/src/rtc/connBook.ts", "description": "Pure connId bookkeeping: stale messages ignored, same connId renegotiates, higher connId replaces, connId null resets" },
+    { "path": "web/player/src/audio/micBus.ts", "description": "Microphone graph: source -> high-pass 100 Hz -> gate -> gain -> dry/reverb -> bus -> notch slots -> limiter -> mic master -> duck -> monitor gain -> engine master; meter and monitor taps" },
+    { "path": "web/player/src/audio/worklets/mic-gate.js", "description": "Noise gate as an AudioWorklet (zero added delay); GateCore is exported for the unit tests; the bus falls back to no gate if worklets are unavailable" },
+    { "path": "web/player/src/app/micFeature.ts", "description": "WebRTC answerer, muted <audio> sink + Web Audio, meters at 25 Hz, mic.level at 5 Hz, getStats (jitterBufferDelay / jitterBufferEmittedCount, packets per second), mixer strips with remembered settings" },
+    { "path": "web/player/src/ui/mixer/VoicesSection.tsx", "description": "Mixer section 'The singers': monitor switch, voice volume, one strip per phone with meter, state, delay, level, echo, mute" },
+    { "path": "web/player/src/ui/stage/MicChips.tsx", "description": "Chips with live meters for connected microphones on the karaoke screen" },
+    { "path": "web/player/tests/phone-standin/", "description": "Minimal phone page for tests: joins the mock hub as a phone, captures the fake microphone, offers, re-offers on hostEpoch change; records everything on window.__phone" },
+    { "path": "web/player/tests/e2e/mics.spec.ts", "description": "Playwright two-page WebRTC tests" },
+    { "path": "web/player/tests/unit/rtc.test.ts", "description": "Vitest: SDP munging against a Chrome answer, connId bookkeeping" },
+    { "path": "web/player/tests/unit/gate.test.ts", "description": "Vitest: noise gate on synthetic signals, level helpers, limiter make-up gain" },
+    { "path": "web/player/tests/e2e/build.spec.ts", "description": "Smoke test against the production build (npm run test:build): loads, plays, worklet asset found" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "phone stand-in (tests and manual checks)", "invoke": "with npm run mock and npm run dev running: open http://127.0.0.1:5173/tests/phone-standin/index.html?name=Ada in a second tab", "description": "Joins as a phone and offers its microphone to the host tab" },
+    { "kind": "cli", "name": "build smoke test", "invoke": "cd web/player && npm run test:build", "description": "Builds, serves dist/ with vite preview on 5173 against the mock hub, runs build.spec.ts" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["rtc.answer", "rtc.ice", "rtc.hangup (reason host_error, only when answering fails)", "mic.level", "mixer.state", "playback.state"],
+    "wsConsumes": ["rtc.offer", "rtc.ice", "rtc.hangup", "room.state", "hello"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1"],
+    "system": ["Chromium-based browser on the host (AudioWorklet needs a secure context: localhost or https)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": ["PW_TARGET=build (optional: Playwright against vite preview)"]
+  },
+  "verification": [
+    { "check": "TypeScript and production build (worklet emitted as its own asset)", "command": "npm run build", "result": "pass", "evidence": "✓ 82 modules transformed. dist/assets/mic-gate-NVyt8OyO.js 4.64 kB ✓ built in 1.56s" },
+    { "check": "Unit tests incl. SDP munging, connId bookkeeping, noise gate", "command": "npm test", "result": "pass", "evidence": "Test Files  6 passed (6)   Tests  83 passed (83)" },
+    { "check": "Two-page WebRTC test: player answers, connection reaches connected, level above silence from the fake microphone, mic.level reaches the phone", "command": "npx playwright test mics", "result": "pass", "evidence": "ok 1 ... a phone offers, the host answers with low-delay Opus, audio is metered and mic.level goes back (6.5s)" },
+    { "check": "Answer carries a=ptime:10 and usedtx=0;stereo=0; about 100 packets per second received", "command": "npx playwright test mics", "result": "pass", "evidence": "MEASURE mic packetsPerSec=100 jitterBufferDelayMs=45 micLevelMessagesIn2s=10 gate=true" },
+    { "check": "micMonitor false silences the monitor path (and the master) while the meter and mic.level keep moving", "command": "npx playwright test mics", "result": "pass", "evidence": "ok 2 ... the monitor switch silences the voices in the speakers while the meter keeps moving (6.3s)" },
+    { "check": "Per-microphone gain, reverb send and mute affect only that microphone", "command": "npx playwright test mics", "result": "pass", "evidence": "ok 3 ... each microphone has its own level, echo and mute (6.9s)" },
+    { "check": "connId rules: stale offer and candidate ignored, iceRestart on the current connId reuses the same RTCPeerConnection, connId + 1 replaces it, hangup tears down", "command": "npx playwright test mics", "result": "pass", "evidence": "ok 4 ... connId rules: stale offers are ignored, an ICE restart reuses the connection, a new attempt replaces it (3.8s)" },
+    { "check": "A phone leaving room.state is torn down and its mixer strip removed", "command": "npx playwright test mics", "result": "pass", "evidence": "ok 5 ... a phone that leaves the room is torn down (4.8s)" },
+    { "check": "Whole e2e suite", "command": "npx playwright test", "result": "pass", "evidence": "25 passed (1.9m)" },
+    { "check": "Production build smoke test incl. worklet loading", "command": "npm run test:build", "result": "pass", "evidence": "ok 1 tests\\e2e\\build.spec.ts:7:1 › the built app loads, plays the demo song and has its noise gate (2.7s)" }
+  ],
+  "measurements": {
+    "packetsPerSecond": 100,
+    "jitterBufferDelayMs": { "onePhone": 45, "otherRuns": [61, 85], "note": "headless Chrome to headless Chrome on one machine; not a phone, not Wi-Fi" },
+    "micLevelMessagesPer2s": 10,
+    "micPathAddedLatencyMsByDesign": { "noiseGateWorklet": 0, "micBusLimiterLookahead": 6, "masterLimiterLookahead": 6 },
+    "defaults": { "micMaster": 0.6, "micGain": 1.0, "reverbSend": 0.2, "highPassHz": 100, "gateOpenDb": -50, "gateHoldMs": 250, "micBusLimiterThresholdDb": -10 }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "medium", "description": "Chrome's DynamicsCompressorNode silently adds make-up gain (5.7 dB at threshold -10 dB, ratio 20). createLimiter() in src/audio/engine.ts follows each limiter with a trim that removes it, using Blink's formula. If another browser computes it differently the voices would be a few dB off.", "workaround": "Host is specified as desktop Chrome; the formula is unit-tested but the compensation was not measured against the browser's actual gain." },
+    { "severity": "low", "description": "The two limiters on the microphone path each add about 6 ms of look-ahead (12 ms in total).", "workaround": "Replace the bus limiter by a zero-latency worklet if the Phase 2 mouth-to-speaker measurement disappoints." },
+    { "severity": "low", "description": "The host sets its local description to the unmunged answer and sends the munged one, as the brief words it ('the answer you send'). The phone therefore encodes at ptime 10 while the host's own local SDP does not mention it.", "workaround": "None needed: 100 packets per second were measured." },
+    { "severity": "low", "description": "mic.level is not sent before Start has been pressed on the host (the AudioContext is suspended and would report silence).", "workaround": "Press Start." }
+  ],
+  "unverified": [
+    "Real phones (iPhone Safari, Android Chrome) over Wi-Fi: only Chrome's fake microphone and a synthetic tone were used, both pages in one headless browser on this PC.",
+    "mDNS (.local) candidates: the tests start Chrome with WebRtcHideLocalIpsWithMdns disabled, so the hub's .local rewrite and real-world candidate resolution are not exercised here.",
+    "Whether 10 ms packets are honoured by phone browsers (100 packets/s was measured Chrome to Chrome only).",
+    "How the gate, reverb and limiter sound: levels were measured, nothing was listened to.",
+    "The fallback path without AudioWorklet (ungated microphones) and the host_error hangup path were not triggered in a test.",
+    "Four simultaneous microphones (two were tested)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C5: feedback guard (howl detector, notch or duck, notice) and panic mute"]
+}

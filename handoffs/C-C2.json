@@ -1,0 +1,70 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C2",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "A framework-free audio engine decodes a track's FLAC stems, starts every stem on the same audio-clock instant, and supports play, pause, seek and end-of-song, with per-stem faders, a master fader and a limiter. The position is the audio clock minus output latency. A Start overlay unlocks audio, a stage view carries the transport, and a mixer sheet drives the engine through the same mixer.command paths the phones will use. playback.state and mixer.state are published on every change (playback also once per second while playing).",
+  "deliverables": [
+    { "path": "web/player/src/audio/engine.ts", "description": "AudioEngine: one AudioContext (latencyHint interactive), stem loading with fetch + decodeAudioData, same-`when` start, pause/seek by recreating nodes, stem gains -> music bus -> master -> limiter -> destination, gain ramps, analyser taps for meters and tests" },
+    { "path": "web/player/src/audio/transport.ts", "description": "Pure transport maths: rendered vs heard position, pause, end detection, and the {positionSec, atServerMs} pair for playback.state" },
+    { "path": "web/player/src/audio/mixerState.ts", "description": "Pure mixer reducer: MixerState defaults, mixer.command path parsing and clamping, microphone strips, panic, restore-from-replay" },
+    { "path": "web/player/src/audio/levels.ts", "description": "RMS/peak measurement helpers and analyser taps sized by sample rate" },
+    { "path": "web/player/src/app/playbackFeature.ts", "description": "Load/play/pause/seek/restart/stop; publishes playback.state on every change and each second while playing" },
+    { "path": "web/player/src/app/mixerFeature.ts", "description": "Single entry point set(path, value) for sliders and remotes; applies to the engine; publishes mixer.state" },
+    { "path": "web/player/src/ui/StartOverlay.tsx", "description": "The one click that unlocks audio" },
+    { "path": "web/player/src/ui/stage/", "description": "Stage view and control bar (transport, seek bar, clock read from the engine per animation frame)" },
+    { "path": "web/player/src/ui/mixer/", "description": "Mixer sheet with stem and master faders; the backing fader is disabled when the track has no backing stem" },
+    { "path": "web/player/tests/unit/transport.test.ts", "description": "Vitest: transport maths including agreement between publishPoint and the contracts' livePosition" },
+    { "path": "web/player/tests/unit/mixer.test.ts", "description": "Vitest: mixer reducer and mixer.command path handling" },
+    { "path": "web/player/tests/e2e/playback.spec.ts", "description": "Playwright: playback, position, faders, click-versus-word-start synchronisation, missing backing stem, end of song" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "player (dev)", "invoke": "cd web/player && npm run mock (terminal 1), npm run dev (terminal 2), open http://127.0.0.1:5173, press Start, press Sing on a song", "description": "Plays the demo track with the mixer" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["playback.state", "mixer.state"],
+    "wsConsumes": ["hello", "error", "room.state", "queue.state", "tracks.changed", "job.updated", "job.progress", "job.completed", "job.failed", "playback.state (replay only)", "mixer.state (replay only)"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1"],
+    "system": ["A Chromium-based browser for the host page (Web Audio, FLAC decoding)"],
+    "modules": ["contracts>=1.0.0"],
+    "env": []
+  },
+  "verification": [
+    { "check": "TypeScript and production build", "command": "npm run build", "result": "pass", "evidence": "✓ 70 modules transformed. ✓ built in 1.78s" },
+    { "check": "Unit tests (transport maths, mixer reducer, command paths, jobs)", "command": "npm test", "result": "pass", "evidence": "Test Files  3 passed (3)   Tests  41 passed (41)" },
+    { "check": "Demo track plays, position advances with the audio clock, three equal-length stems started with one `when` and one offset, pause and seek", "command": "npx playwright test", "result": "pass", "evidence": "ok  9 ... playback › the demo track plays, the position follows the audio clock, pause and seek work (5.0s)" },
+    { "check": "Each slider affects only its stem (gain AudioParam and measured post-fader level)", "command": "npx playwright test", "result": "pass", "evidence": "ok 10 ... playback › each fader changes only its own stem (10.5s)" },
+    { "check": "Clicks in the lead stem land on the fixture's word starts, in the decoded file and live through the transport", "command": "npx playwright test", "result": "pass", "evidence": "MEASURE clickSync worstLiveMs=0.0 worstFileMs=0.06 clicksHeard=10" },
+    { "check": "Track without a backing stem: fader disabled, two stems started", "command": "npx playwright test", "result": "pass", "evidence": "ok 12 ... a track without a backing stem disables that fader and still plays (1.2s)" },
+    { "check": "End of song and restart", "command": "npx playwright test", "result": "pass", "evidence": "ok 13 ... the song ends, and play starts it again from the top (2.8s); 14 passed (1.2m)" }
+  ],
+  "measurements": {
+    "deviceDefaultSampleRateHz": 192000,
+    "engineSampleRateHz": 48000,
+    "baseLatencyMs": 10,
+    "outputLatencyReportedMs": { "deviceDefault192k": 27, "forced48k": 18, "note": "values reported by headless Chrome with --mute-audio on this PC, not measured at a loudspeaker" },
+    "clickToWordStartErrorMs": { "decodedFileWorst": 0.06, "liveThroughTransportWorst": 0.0, "clicksChecked": 10 },
+    "startLeadMs": 60
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "medium", "description": "This PC's default output device runs at 192 kHz. At the device rate a four-minute song would decode to about 1.1 GB, so the engine caps its AudioContext at 48 kHz (it uses the device rate when that is 48 kHz or lower). This goes slightly beyond the brief's bare `AudioContext({ latencyHint: \"interactive\" })`. Headless Chrome reported lower output latency for the 48 kHz context (18 ms) than for the 192 kHz one (27 ms).", "workaround": "MAX_SAMPLE_RATE in src/audio/engine.ts; raise it if Phase 2 listening tests prefer the device rate." },
+    { "severity": "low", "description": "The limiter is a DynamicsCompressorNode, which adds about 6 ms of look-ahead to everything, including the microphone monitor path later.", "workaround": "Accepted for now; a zero-latency limiter worklet is an option if the Phase 2 delay measurement disappoints." },
+    { "severity": "low", "description": "Decoded stems are held in memory uncompressed: about 46 MB per minute of song for three stereo stems at 48 kHz.", "workaround": "The previous track is released before the next one loads." }
+  ],
+  "unverified": [
+    "How it sounds: nothing was listened to. Tests ran headless with --mute-audio and measured levels, gains and timing inside the audio graph.",
+    "Real output latency of the TV or speakers. The engine subtracts what the browser reports (outputLatency, falling back to baseLatency); HDMI and Bluetooth delays that the browser does not know about are not compensated except by the lyric offset control that comes with C3.",
+    "Zipper noise: gain changes use setTargetAtTime ramps (13 ms time constant) by construction, but no test analyses the output for discontinuities.",
+    "Behaviour with long real songs (decode time, memory) - only the 32 s and 8 s fixtures were played."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C3: lyric renderer, countdown, break indicator, offset control"]
+}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Host stand-in (tests only)</title>
+    <style>
+      body {
+        margin: 16px;
+        background: #111;
+        color: #ddd;
+        font:
+          13px/1.4 ui-monospace,
+          Consolas,
+          monospace;
+      }
+      h1 {
+        font-size: 15px;
+      }
+      #log {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Host stand-in — test fixture, not part of the app</h1>
+    <p>
+      Joins the hub as <code>host</code>, answers every <code>rtc.offer</code>, reports <code>mic.level</code>, applies remote commands and publishes the resulting
+      state. Driven by the Playwright tests through <code>window.host</code>.
+    </p>
+    <div id="status">starting…</div>
+    <div id="log"></div>
+    <script type="module" src="./host.ts"></script>
+  </body>
+</html>

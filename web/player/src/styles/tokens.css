@@ -1,0 +1,58 @@
+/*
+ * Design tokens. The look is "after hours": deep ink, warm cream type, and one loud
+ * colour (marigold) that always means "this is being sung / this is the thing to press".
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --ink-950: #08070c;
+  --ink-900: #0c0a12;
+  --ink-850: #110f19;
+  --ink-800: #161320;
+  --ink-750: #1c1829;
+  --ink-700: #241f33;
+  --ink-600: #322b45;
+  --hairline: rgba(245, 239, 228, 0.09);
+  --hairline-strong: rgba(245, 239, 228, 0.18);
+
+  /* Type */
+  --cream: #f5efe4;
+  --text: var(--cream);
+  --text-muted: #aba3ba;
+  --text-faint: #746c86;
+
+  /* Accents */
+  --marigold: #ffb224;
+  --marigold-deep: #f09400;
+  --marigold-soft: rgba(255, 178, 36, 0.14);
+  --rose: #ff4f8b;
+  --rose-soft: rgba(255, 79, 139, 0.16);
+  --teal: #3dd6c3;
+  --teal-soft: rgba(61, 214, 195, 0.14);
+  --danger: #ff6257;
+  --danger-soft: rgba(255, 98, 87, 0.14);
+
+  /* Lyrics */
+  --lyric-sung: var(--marigold);
+  --lyric-unsung: var(--cream);
+
+  /* Fonts */
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "DM Sans Variable", "DM Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  /* Shape and depth */
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 22px;
+  --radius-pill: 999px;
+  --shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--hairline);
+  --shadow-soft: 0 8px 24px -8px rgba(0, 0, 0, 0.55);
+
+  /* Motion: calm, never bouncy */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --fast: 140ms;
+  --medium: 260ms;
+
+  --focus-ring: 0 0 0 3px var(--ink-900), 0 0 0 5px var(--marigold);
+}

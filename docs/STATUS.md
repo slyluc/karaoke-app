@@ -18,16 +18,23 @@ Last updated: 2026-12-05
 
 **Phase 1 — Parallel build (four subagents): launched 2026-12-05**
 
-Each agent's brief is in `docs/briefs/`. Agents run as background subagents of the orchestrator session, named below.
+Each agent's brief is in `docs/briefs/` (shared rules in `docs/briefs/COMMON.md`). Agents run as background subagents of the orchestrator session; the label is the description they were started with.
 
-| Agent | Name | Directory | Brief | Progress file | State |
+| Agent | Label | Directory | Brief | Progress file | State |
 |---|---|---|---|---|---|
-| A — ML pipeline | `agent-a-pipeline` | `pipeline/` | `docs/briefs/A-pipeline.md` | `handoffs/A-progress.md` | running |
-| B — Server | `agent-b-server` | `server/` | `docs/briefs/B-server.md` | `handoffs/B-progress.md` | running |
-| C — Player | `agent-c-player` | `web/player/` | `docs/briefs/C-player.md` | `handoffs/C-progress.md` | running |
-| D — Mobile | `agent-d-mobile` | `web/mobile/` | `docs/briefs/D-mobile.md` | `handoffs/D-progress.md` | running |
+| A — ML pipeline | `Agent A: ML pipeline` | `pipeline/` | `docs/briefs/A-pipeline.md` | `handoffs/A-progress.md` | running (started 2026-12-05) |
+| B — Server | `Agent B: server` | `server/` | `docs/briefs/B-server.md` | `handoffs/B-progress.md` | **finished 2026-12-05** (B1–B6 reported; orchestrator re-ran the suite: 126 passed) |
+| C — Player | `Agent C: host player` | `web/player/` | `docs/briefs/C-player.md` | `handoffs/C-progress.md` | **finished 2026-12-05** (C1–C6 reported; orchestrator verification in progress) |
+| D — Mobile | `Agent D: phone page` | `web/mobile/` | `docs/briefs/D-mobile.md` | `handoffs/D-progress.md` | **finished 2026-12-05** (D1–D5 reported; orchestrator re-ran: 169 unit and 77 end-to-end tests passed) |
 
-To restart an agent that stopped: start a new background subagent whose prompt is "Read `docs/briefs/<X>.md` and `handoffs/<X>-progress.md` in `C:\Users\lucq0\Desktop\Karaoke app`, then continue from where the progress file says."
+**Pause log**
+
+- 2026-12-05 ~15:43: the 5-hour usage limit stopped all four agents mid-milestone. Reports on disk at that point: A0–A1, B1–B4, C1–C2, D1.
+- 2026-12-05 19:12: limit reset; all four resumed in place by the orchestrator (same agents, context intact). No stray processes were left on the dev ports or the GPU.
+
+An agent is finished when its last milestone report exists (`A-A5.json`, `B-B6.json`, `C-C6.json`, `D-D5.json`). When all four exist, Phase 2 (integration) is the orchestrator's next step: review the reports against the code, batch any contract change requests, commit, then wire the real modules together.
+
+To continue an agent that stopped: in the orchestrator session that started it, send it a message (SendMessage to that agent) — it resumes with its context intact; this worked for all four on 2026-12-05. Only if that is not possible (for example in a new session), start a new background subagent whose prompt is "Read `docs/briefs/<X>.md` and `handoffs/<X>-progress.md` in `C:\Users\lucq0\Desktop\Karaoke app`, then continue from where the progress file says."
 
 **Phase 2 — Integration: not started**
 
@@ -41,6 +48,40 @@ To restart an agent that stopped: start a new background subagent whose prompt i
 2. Finished milestones have a `handoffs/<agent>-<milestone>.json` report. Do not redo them.
 3. If an agent stopped mid-milestone, continue it (or start a replacement that reads its progress file first). Never run two agents in the same directory.
 4. Update this file whenever a phase or an agent's state changes.
+
+## Open items for Phase 2 (integration)
+
+Contract change requests to decide in one batch (from Agent B):
+
+- `PUT /api/tracks/{id}/lyrics`: also answers 422 when the lines break the track rules, and an edit sets `lyrics.status` to `aligned`. Neither is documented.
+- Fake pipeline: does not set `source.videoId`, and resets `lyrics.revision` on re-align. The server works around both.
+- WebSocket: a remote `role=host` is closed with 4403 and `error FORBIDDEN`; neither is in the contract, and `FORBIDDEN` is not a fatal code in the hub client, so a player page opened on a phone would reconnect forever.
+
+From Agent D (apply after Agent C has finished, so the contracts do not change under a running agent):
+
+- `HubClient.connect()` must cancel a pending reconnect timer (otherwise two sockets can open) and should expose the socket close code. This is a bug in `contracts/ts/ws-client.ts`.
+- `MicConstraints` fields should allow null (Safari does not report all three).
+- Clarify: whether the first ICE restart goes out immediately; what the host does with `play` when nothing is loaded and `next` on an empty queue.
+- Phone-side deviations to document: `connId` continues across reloads (stored per `clientId`); a fresh offer not connected after 12 s counts as failed; failed fresh attempts are spaced 0 / 2 / 4 / 8 / 15 s; a 150 ms settle delay merges a hangup and the following room state into one offer; extra `time.ping` liveness checks.
+- Agent D's Playwright suite drives the installed Chrome (`channel: "chrome"`).
+
+Things only the user or real devices can settle:
+
+- Every iPhone-specific behaviour of the phone page is untested (list in `web/mobile/README.md`); no real phone has run it.
+
+- The server has never been bound to all interfaces: that triggers the Windows firewall question, which is the user's to answer (`server/tools/allow-firewall.ps1` is for the user to run).
+- Certificate install on a real iPhone and Android phone; the CA key (`data/certs/ca.key`) is unencrypted and has no name constraints.
+- The mobile build must use Vite `base: "/m/"` (check in Agent D's output).
+- Server additions beyond the brief to keep in mind when wiring: Host/Origin checks on `/api`, `/media`, `/ws`; `setupUrl` carries the token; an extra loopback listener on `[::1]`.
+
+## Surviving usage-limit pauses
+
+The user asked for the build to pause at a usage limit and continue by itself afterwards. What is in place:
+
+- The app's own auto-continue at usage limits (on by default; not disabled in the user's settings).
+- A recurring resume check every 30 minutes in the orchestrator session. It is session-only and expires 7 days after 2026-12-05, so **a new orchestrator session must create it again** (CronCreate, `13,43 * * * *`, with a prompt that says: read this file and `handoffs/`, continue the next step, restart stopped agents from their progress files, never duplicate a running agent).
+- This file plus the per-agent progress files, so nothing depends on any one session's memory.
+- The PC's idle sleep and hibernate timeouts are already "never".
 
 ## Decisions and notes
 

@@ -1,0 +1,62 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C1",
+  "status": "complete",
+  "contractsVersion": "1.0.0",
+  "summary": "The host page exists as a Vite + React + TypeScript app that connects to the hub as the host through the shared HubClient, lists the library, and adds songs by YouTube link or file upload with live per-stage progress, plain-language failures, retry, cancel and delete-with-confirmation. Everything runs against the mock hub on 8787 through same-origin relative URLs proxied by Vite on 5173.",
+  "deliverables": [
+    { "path": "web/player/package.json", "description": "Scripts: dev, mock, build (tsc + vite build), test (Vitest), test:e2e (Playwright)" },
+    { "path": "web/player/vite.config.ts", "description": "@contracts alias, proxy for /api, /media and /ws to 127.0.0.1:8787, port 5173 strict, base '/', output dist/" },
+    { "path": "web/player/playwright.config.ts", "description": "Headless system Chrome with fake media devices; starts and stops the mock hub and Vite itself; one worker because the hub allows one host" },
+    { "path": "web/player/src/app/controller.ts", "description": "Framework-free controller: owns the HubClient (role host) and the feature modules; React only renders its store" },
+    { "path": "web/player/src/app/libraryFeature.ts", "description": "Library and jobs: track list, tracks.changed refresh, add song (link or upload), job.* events, retry, cancel, delete" },
+    { "path": "web/player/src/library/jobs.ts", "description": "Pure job-list bookkeeping (merge REST list with WebSocket events, progress)" },
+    { "path": "web/player/src/api/rest.ts", "description": "REST client that always surfaces the contract's ErrorInfo shape, upload with progress" },
+    { "path": "web/player/src/lib/messages.ts", "description": "Plain-language wording for every ErrorCode, stage and status" },
+    { "path": "web/player/src/ui/", "description": "App shell, library view, add-song dialog, job cards, confirm dialog, toasts, design tokens and styles" },
+    { "path": "web/player/tests/unit/jobs.test.ts", "description": "Vitest: job list reducer, wording coverage for every error code, link check" },
+    { "path": "web/player/tests/e2e/library.spec.ts", "description": "Playwright: library loads, job to completion, failed download, retry after out-of-memory, cancel, upload, delete" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "player (dev)", "invoke": "cd web/player && npm run mock   (terminal 1)   then   npm run dev   (terminal 2), open http://127.0.0.1:5173", "description": "Host page against the mock hub" },
+    { "kind": "cli", "name": "build", "invoke": "cd web/player && npm run build", "description": "Type-check and build to web/player/dist (served at / by the real server)" },
+    { "kind": "cli", "name": "unit tests", "invoke": "cd web/player && npm test", "description": "Vitest" },
+    { "kind": "cli", "name": "end-to-end tests", "invoke": "cd web/player && npm run test:e2e", "description": "Playwright; starts the mock hub (8787) and Vite (5173) and stops them afterwards" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": [],
+    "wsConsumes": ["hello", "error", "room.state", "queue.state", "tracks.changed", "job.updated", "job.progress", "job.completed", "job.failed"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19.3.1", "react-dom@19.3.1", "@fontsource-variable/bricolage-grotesque@5.3.0", "@fontsource-variable/dm-sans@5.3.0"],
+    "system": ["Node 22 + npm", "Google Chrome installed (used headless by the Playwright suite; PW_CHANNEL=msedge switches to Edge)", "uv (to start the mock hub)"],
+    "modules": ["contracts>=1.0.0 (contracts/ts through the @contracts alias; mock hub for development and tests)"],
+    "env": ["KARAOKE_BACKEND (optional, dev proxy target, default http://127.0.0.1:8787)", "PW_CHANNEL (optional, browser used by Playwright, default chrome)"]
+  },
+  "verification": [
+    { "check": "TypeScript and production build", "command": "npm run build", "result": "pass", "evidence": "✓ 57 modules transformed. ✓ built in 1.14s" },
+    { "check": "Unit tests", "command": "npm test", "result": "pass", "evidence": "Test Files  1 passed (1)   Tests  15 passed (15)" },
+    { "check": "Library loads from GET /api/tracks with badges", "command": "npx playwright test library", "result": "pass", "evidence": "ok 1 ... library › lists the songs from the server with their badges (827ms)" },
+    { "check": "A job runs to completion with live stage name and overall progress, then the track appears via tracks.changed", "command": "npx playwright test library", "result": "pass", "evidence": "ok 2 ... a pasted link is processed with live progress and lands in the library (10.0s)" },
+    { "check": "A failing job shows its error in plain words; retry and cancel work", "command": "npx playwright test library", "result": "pass", "evidence": "ok 3 ... a failed download explains itself in plain words; ok 4 ... an out-of-memory failure can be retried; ok 5 ... a running job can be cancelled" },
+    { "check": "Upload path sends multipart to /api/uploads then a JobRequest with uploadId, lyrics, language and useLrclib=false", "command": "npx playwright test library", "result": "pass", "evidence": "ok 6 ... an uploaded file with pasted lyrics becomes a job (1.3s)" },
+    { "check": "Delete asks for confirmation", "command": "npx playwright test library", "result": "pass", "evidence": "ok 8 ... a song is deleted only after confirming (11.3s); 8 passed (39.3s)" }
+  ],
+  "measurements": { "bundleJsKb": 262, "bundleJsGzipKb": 82, "e2eLibrarySuiteSec": 39.3 },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "low", "description": "\"Dismiss\" on a finished job only hides it on this screen (kept in sessionStorage); the server has no endpoint to remove a job record.", "workaround": "None needed; a reload in a new tab shows old jobs again until dismissed." },
+    { "severity": "low", "description": "The crash scenario of the mock hub (job.failed INTERNAL) is covered by the wording unit test but has no end-to-end test of its own.", "workaround": "Paste a link containing 'crash' in the dev setup to see it." }
+  ],
+  "unverified": [
+    "Behaviour against the real server (token handling, 200 + existingTrackId for a duplicate video: the mock hub never returns it, so that branch is only type-checked)",
+    "Upload progress display with a large file (the test file is 1.4 MB and uploads instantly)"
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C2: audio engine and mixer"]
+}
