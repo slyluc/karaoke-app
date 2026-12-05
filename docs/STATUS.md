@@ -47,7 +47,16 @@ To continue an agent that stopped: in the orchestrator session that started it, 
 - [x] Contracts v1.1.0: `MicConstraints` fields may be null. Tag `v0.1.0` marks this integrated state
 - [ ] **With the user** (nothing else is left in this phase): answer the Windows firewall question on the first normal start (or run `server/tools/allow-firewall.ps1` as administrator); install the certificate on a real iPhone and Android phone via the setup page; process a first real YouTube link; listen to the separation and the lyric timing on a real song; measure mouth-to-speaker delay
 
-Never yet verified, on any machine: a real song, a real YouTube download, a real phone, sound through loudspeakers, a real feedback loop, the all-interfaces bind.
+**First real use (by the user, evening of 2026-12-05, while the orchestrator was paused):** two YouTube links were processed by the real pipeline and are in `data/library`.
+
+| Song length | Lyrics from | Language | Processing time | Models | Lyric result |
+|---|---|---|---|---|---|
+| 332 s | pasted text | en | 533 s (separate 244, split 211, lyrics 51) | all first choice, no fallback | `needs_review`; mean word confidence 0.32; 340 of 456 words under 0.5; last line ends at 226 s |
+| 158 s | LRCLIB (user opted in) | fr | 272 s (separate 120, split 112, lyrics 21) | all first choice, no fallback | `needs_review`; mean word confidence 0.31; 265 of 320 words under 0.5 |
+
+So: the YouTube download, the full pipeline on real songs, the all-interfaces bind and the server's normal start all work, and processing takes about 96–103 s per minute of song, as estimated. Open question for the user: was the lyric timing actually wrong on screen, or is the confidence measure just pessimistic on singing? Either way the `aligned` / `needs_review` threshold needs tuning on real songs, and the pipeline's warning points to a lyric editor that Phase 3 is only now building.
+
+Still never verified: a real phone as microphone (unknown whether the user tried), sound quality of the separation as judged by ear, a real feedback loop, mouth-to-speaker delay.
 
 **Phase 3 — Extras: launched 2026-12-05 (two agents, each in its own git worktree so the main checkout stays stable for the user's testing)**
 
@@ -55,6 +64,13 @@ Never yet verified, on any machine: a real song, a real YouTube download, a real
 |---|---|---|---|---|---|
 | C | `Agent C phase 3: editor and scoring` | Lyric editor (C7), scoring on the host (C8) | `docs/briefs/C7-player-extras.md` | `handoffs/C-phase3-progress.md` | `handoffs/C-C8.json` exists on its branch |
 | D | `Agent D phase 3: pitch, lyrics, scores` | Pitch detection + score-only fallback (D6), lyrics and scores on the phone (D7) | `docs/briefs/D6-mobile-extras.md` | `handoffs/D-phase3-progress.md` | `handoffs/D-D7.json` exists on its branch |
+
+Worktrees (created by the orchestrator, persistent): `.claude/worktrees/phase3-player` on branch `phase3-player` (Agent C) and `.claude/worktrees/phase3-mobile` on branch `phase3-mobile` (Agent D). Progress files and reports are inside those worktrees' `handoffs/`.
+
+Phase 3 log:
+
+- 2026-12-05 20:53: first launch used the Agent tool's own worktree isolation. The 5-hour limit hit a minute later; both agents had changed nothing, so their worktrees and branches were removed automatically. Nothing was lost, but nothing could be resumed either. **Lesson: create the worktrees yourself (`git worktree add`) and point the agents at them.**
+- 2026-12-06 00:14: relaunched as fresh agents in the persistent worktrees above. To continue one that stops: SendMessage to it in the same session, or start a replacement with the same prompt (it reads its `handoffs/<letter>-phase3-progress.md` and `git log` in the worktree).
 
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
