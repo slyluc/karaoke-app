@@ -55,9 +55,9 @@ play the music and show lyrics while the PC continues running the server.
 
 1. Start the server normally (not `-LocalOnly`) and open `http://localhost:8080/` on the PC.
 2. Select **TV screen** (also available before Start), then enable **Allow TV to play music and show lyrics**.
-3. Open the displayed HTTP link in the TV browser on the same home network. No certificate installation is needed for this link.
+3. Open the displayed short HTTP address (for example `http://172.16.1.180:8080`) in the TV browser on the same home network, then enter the six-digit pairing code shown on the PC. Bookmark the address for next time. No certificate installation or long token is needed.
 4. Press **Start**, then **Play** on the TV. The TV takes over the single host role; PC audio is suspended. An existing song is restored paused.
-5. On the PC, use **TV screen** in the takeover overlay to turn access off and reclaim playback. The TV disconnects and its link expires. Server restarts also disable TV access.
+5. On the PC, use **TV screen** in the takeover overlay to turn access off and reclaim playback. The TV disconnects and its pairing code and session expire. Server restarts also disable TV access.
 
 TV links are separate from phone join links. Keep them within your trusted home network;
 the default TV link uses unencrypted HTTP to avoid smart-TV certificate limitations.
@@ -68,3 +68,8 @@ that require a secure context (the TV must trust the karaoke CA). HTTP may lack 
 optional AudioWorklet noise gate. Actual TV sound, lyrics and phone microphones still
 need verification on the owner's TV. This change was requested by the owner; validation
 is intentionally limited to the player build and targeted server access checks.
+
+TV pairing was simplified at the owner's request: the address stays short and the
+six-digit code is exchanged for a session cookie. Five attempts per minute are allowed.
+Switch TV access off and on to generate a new code. The address remains reusable as
+long as the PC's network IP stays the same.

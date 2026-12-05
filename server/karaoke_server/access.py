@@ -99,6 +99,8 @@ class AccessControl:
         host_names: Callable[[], Iterable[str]],
         cors_origins: Iterable[str] = (),
     ) -> None:
+        self.tv_code: str | None = None
+        self.tv_attempts: list[float] = []
         self.tv_token: str | None = None
         self.token = token
         self.local_addresses = local_addresses
@@ -195,13 +197,21 @@ class AccessMiddleware:
                 return
             await error_response(status, code, message)(scope, receive, send)
 
-        # 1. Plain HTTP from another device: the certificate setup page and nothing else.
+        # Pairing is public, but only accepts this server's Host/Origin.
+        if path in ("/tv", "/tv/") and not is_ws:
+            if not control.known_host(host_name(_header(scope, b"host"))) or not control.origin_allowed(_header(scope, b"origin")):
+                await refuse(403, ErrorCode.FORBIDDEN, "Open the TV address shown on the PC.")
+                return
+            await self.app(scope, receive, self._with_headers(send, path))
+            return
+
+        # 1. Plain HTTP from another device: setup or TV pairing until authorised.
         if not access.secure and not access.local and not access.tv:
             if not is_ws and path in PLAIN_OPEN_PATHS and method in ("GET", "HEAD"):
                 await self.app(scope, receive, self._with_headers(send, path))
                 return
             if not is_ws and not protected and method in ("GET", "HEAD"):
-                await RedirectResponse("/setup", status_code=302)(scope, receive, send)
+                await RedirectResponse("/tv" if path == "/" else "/setup", status_code=302)(scope, receive, send)
                 return
             await refuse(
                 403,

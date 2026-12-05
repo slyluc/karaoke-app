@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
 import { useController } from "./context";
 
-type TvAccess = { enabled: boolean; url: string | null; secureUrl: string | null };
+type TvAccess = { code: string | null; enabled: boolean; url: string | null; secureUrl: string | null };
 
 /** Only the server computer can issue or revoke a TV link. */
 export function TvControl() {
@@ -51,8 +51,11 @@ export function TvControl() {
         Allow TV to play music and show lyrics
       </label>
       {access.enabled && <>
-        <p>Open this address in the TV browser, then press Start and Play on the TV. The PC becomes silent when the TV takes over. The current song resumes paused.</p>
+        <p>Open this address in the TV browser and enter the six-digit code below. You can bookmark the address for next time.</p>
         <p style={{ overflowWrap: "anywhere", userSelect: "all" }}>{access.url}</p>
+        <p>Pairing code</p>
+        <p aria-label="TV pairing code" style={{ fontSize: "2.5rem", letterSpacing: "0.2em", fontVariantNumeric: "tabular-nums" }}>{access.code}</p>
+        <p>Then press Start and Play on the TV. The PC becomes silent when the TV takes over. The current song resumes paused.</p>
         <p>Turning this switch off disconnects the TV and lets you use the PC again. Access also turns off when the server restarts.</p>
         <details><summary>Phone microphones and HTTPS</summary>
           <p>Phones still use their secure join link. Receiving their sound depends on the TV browser supporting WebRTC. If the browser requires HTTPS, use this address after trusting the karaoke certificate through the setup page:</p>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
@@ -85,8 +86,9 @@ def tv_info(state: ServerState) -> dict:
     host = state._url_host(state.lan_ip())
     return {
         "enabled": token is not None,
-        "url": f"http://{host}:{state.config.http_port}/?t={token}" if token else None,
-        "secureUrl": f"https://{host}:{state.config.https_port}/?t={token}" if token else None,
+        "url": f"http://{host}:{state.config.http_port}/" if token else None,
+        "code": state.access.tv_code,
+        "secureUrl": f"https://{host}:{state.config.https_port}/tv" if token else None,
     }
 
 
@@ -106,8 +108,12 @@ async def put_tv(request: Request) -> JSONResponse:
     if body["enabled"]:
         if state.access.tv_token is None:
             state.access.tv_token = new_room_token()
+            state.access.tv_code = f"{secrets.randbelow(1000000):06d}"
+            state.access.tv_attempts.clear()
     else:
         state.access.tv_token = None
+        state.access.tv_code = None
+        state.access.tv_attempts.clear()
         host = state.hub.host
         if host is not None and not host.is_loopback:
             await state.hub.send_error(host, ErrorCode.FORBIDDEN, "TV access was turned off on the PC.")

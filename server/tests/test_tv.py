@@ -15,7 +15,8 @@ def test_tv_access_and_revocation(tmp_path):
         info = pc.put("/api/tv", json={"enabled": True}).json()
         token = state.access.tv_token
         assert token and token != state.token
-        assert token in info["url"]
+        assert "?" not in info["url"]
+        assert len(info["code"]) == 6 and info["code"].isascii() and info["code"].isdigit()
         assert tv.get(f"/api/tracks?t={token}").status_code == 200
         assert tv.get("/api/tracks").status_code == 200  # cookie covers media/assets too
         assert tv.get("/api/session").status_code == 200
@@ -38,3 +39,35 @@ def test_tv_access_and_revocation(tmp_path):
         pc.put("/api/tv", json={"enabled": True}).raise_for_status()
         assert state.access.tv_token != token
         assert tv.get(f"/api/tracks?t={token}").status_code == 403
+
+
+def test_tv_pairing_without_token_in_url(tmp_path):
+    app = create_app(base_config(tmp_path))
+    with TestClient(app, base_url=HTTP, client=LOCAL_ADDR) as pc:
+        tv = TestClient(app, base_url=HTTP, client=PHONE_ADDR)
+        assert "Enable" in tv.get("/").text
+        info = pc.put("/api/tv", json={"enabled": True}).json()
+        assert "Six-digit code" in tv.get("/").text
+        assert tv.post("/tv", data={"code": "wrong"}).status_code == 400
+        response = tv.post("/tv", data={"code": info["code"]}, follow_redirects=False)
+        assert response.status_code == 303 and response.headers["location"] == "/"
+        assert "HttpOnly" in response.headers["set-cookie"]
+        assert tv.get("/api/tracks").status_code == 200
+        with tv.websocket_connect("ws://localhost:8080/ws?role=host") as ws:
+            assert ws.receive_json()["type"] == "hello"
+        pc.put("/api/tv", json={"enabled": False}).raise_for_status()
+        assert tv.get("/api/tracks").status_code == 403
+        assert "Enable" in tv.post("/tv", data={"code": info["code"]}).text
+
+
+def test_tv_pairing_attempt_limit_and_origin(tmp_path):
+    app = create_app(base_config(tmp_path))
+    with TestClient(app, base_url=HTTP, client=LOCAL_ADDR) as pc:
+        tv = TestClient(app, base_url=HTTP, client=PHONE_ADDR)
+        info = pc.put("/api/tv", json={"enabled": True}).json()
+        assert tv.post("/tv", data={"code": info["code"]}, headers={"Origin": "https://elsewhere.example"}).status_code == 403
+        for _ in range(5):
+            assert tv.post("/tv", data={"code": "wrong"}).status_code == 400
+        assert tv.post("/tv", data={"code": info["code"]}).status_code == 429
+        app.state.karaoke.access.tv_attempts[:] = [at - 61 for at in app.state.karaoke.access.tv_attempts]
+        assert tv.post("/tv", data={"code": info["code"]}, follow_redirects=False).status_code == 303
