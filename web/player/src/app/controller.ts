@@ -127,7 +127,9 @@ export class PlayerController implements Core {
         }
       }),
       hub.on("error", (error) => {
-        if (error.code === "HOST_REPLACED" || error.code === "CLIENT_REPLACED") {
+        if (error.code === "HOST_REPLACED" || error.code === "CLIENT_REPLACED" || error.code === "FORBIDDEN") {
+          this.playback.pause();
+          void engine.ctx.suspend();
           store.set({ hubFatal: error.code });
           return;
         }
@@ -199,6 +201,7 @@ export class PlayerController implements Core {
   /** Take over as the karaoke screen again after another page replaced this one. */
   reconnect(): void {
     this.store.set({ hubFatal: null });
+    void this.startAudio();
     this.hub.connect();
   }
 

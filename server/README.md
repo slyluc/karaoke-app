@@ -189,3 +189,25 @@ Notes for the web pages:
 - The phone page must be built with Vite `base: "/m/"`; the karaoke screen with the default `/`.
 - A page that is not built yet shows a short "not installed yet" page (status 503) instead of an error; the build is picked up without restarting the server.
 - A WebSocket that is refused gets an `error` message first and then a close code: `4400` bad parameters, `4401` no or wrong room token, `4403` `role=host` from another device.
+
+## Optional TV host access
+
+At the project owner's request, the PC player now has a **TV screen** switch.
+`GET /api/tv` and `PUT /api/tv` (`{"enabled": true|false}`) are local-only.
+Enabling issues a separate random TV capability and a six-digit pairing code.
+The PC receives short HTTP/HTTPS pairing addresses and the code, not a long URL token.
+Unauthorised HTTP requests to `/` go to `/tv`; its form exchanges the code for the
+TV cookie and redirects to `/`. Pairing enforces Host/Origin checks and a global
+limit of five attempts per minute. It permits remote host connections and HTTP access for that TV, with an
+HttpOnly, SameSite=Strict session cookie covering assets, API and media requests.
+Phone room tokens do not grant this HTTP or host access. TV access also permits
+reading `/api/session` for phone QR codes; settings changes and track deletion
+remain local-only. This is an explicit exception to the default access rules above.
+
+Disabling revokes the capability and disconnects the remote host. Enabling again
+issues a new capability and pairing code; restarting the server disables access. The existing hub
+retains one host, so the TV replaces the PC and the PC audio context is suspended.
+The current song is restored paused on the TV. TV host ICE addresses are not
+rewritten to the PC's IP. Use HTTP on a trusted LAN to avoid certificate installation;
+HTTPS requires trusting the existing karaoke CA on the TV. WebRTC and optional
+AudioWorklet support vary by TV browser and need device verification.

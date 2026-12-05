@@ -128,11 +128,11 @@ class Realtime:
                 WS_CLOSE_UNAUTHORIZED,
             )
             return
-        if role is Role.HOST and not access.local:
+        if role is Role.HOST and not (access.local or access.tv):
             await self._refuse(
                 websocket,
                 ErrorCode.FORBIDDEN,
-                "The karaoke screen can only be opened on the karaoke computer itself.",
+                "Enable TV access on the PC and open the TV link to use this screen.",
                 WS_CLOSE_FORBIDDEN,
             )
             return
@@ -164,6 +164,9 @@ class Realtime:
                 except ValueError:
                     await self._hub.send_error(conn, ErrorCode.BAD_REQUEST, "message is not valid JSON")
                     continue
+                # Re-check the separate TV capability after revocation, including queued messages.
+                if access.tv and not websocket.app.state.karaoke.access.evaluate(websocket.scope).tv:
+                    break
                 await self._hub.receive(conn, data)
         except (WebSocketDisconnect, RuntimeError):
             pass  # the peer vanished, or the hub closed this socket (replaced by a newer one)

@@ -17,6 +17,7 @@ import { LyricStage } from "./stage/LyricStage";
 import { OffsetControl } from "./stage/OffsetControl";
 import { StageView } from "./stage/StageView";
 import { StartOverlay } from "./StartOverlay";
+import { TvControl } from "./TvControl";
 import { Toasts } from "./Toasts";
 
 export function App({ controller }: { controller: PlayerController }) {
@@ -103,6 +104,7 @@ function Shell() {
           controlsTransport={<NextButton />}
           controlsTrailing={
             <>
+              <TvControl />
               <OffsetControl />
               <PhonesButton onOpen={() => setJoinOpen(true)} compact />
             </>
@@ -219,6 +221,7 @@ function TopBar({ mixerOpen, onToggleMixer, onJoin }: { mixerOpen: boolean; onTo
       </span>
       <span className="topbar__spacer" />
       <div className="topbar__actions">
+        <TvControl />
         <PhonesButton onOpen={onJoin} />
         <button type="button" className="btn btn--small" onClick={onToggleMixer} aria-pressed={mixerOpen} data-testid="toggle-mixer">
           <Icon name="sliders" /> Mixer
@@ -267,11 +270,12 @@ function ReplacedOverlay() {
       <div className="overlay__card">
         <h1 id="replaced-title">The karaoke screen is open somewhere else</h1>
         <p className="overlay__lede">
-          Only one karaoke screen can run at a time, and another window or tab has taken over. Close that one, or carry on here.
+          Only one screen plays sound at a time. Another screen has taken over, or TV access was turned off. Use TV screen to switch off TV access, or take over here.
         </p>
         <button type="button" className="btn btn--primary btn--large" onClick={() => controller.reconnect()}>
           Use this screen
         </button>
+        <TvControl />
       </div>
     </div>
   );

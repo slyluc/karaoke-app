@@ -304,10 +304,10 @@ def test_plain_listener_gives_other_devices_only_the_setup_page(make_server: Cal
     assert pem.headers["content-disposition"] == 'attachment; filename="karaoke-ca.pem"'
     assert b"PRIVATE KEY" not in pem.content + inline.content
 
-    # everything else: pages lead to the setup page, the API and media are closed
+    # Root leads to TV pairing; other pages lead to setup. API and media stay closed.
     for path in ("/", "/m/", "/m/?t=" + server.token, "/index.html", "/anything/else"):
         redirect = phone.get(path)
-        assert redirect.status_code == 302 and redirect.headers["location"] == "/setup", path
+        assert redirect.status_code == 302 and redirect.headers["location"] == ("/tv" if path == "/" else "/setup"), path
     for path in ("/api/health", "/api/tracks", "/api/session", "/media/trk_demo00000001/stems/lead.flac", "/ca.key", "/server.key"):
         with_token = server.client(PHONE_ADDR, base_url=HTTP, token=server.token).get(path)
         if path.startswith(("/api", "/media")):
