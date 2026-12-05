@@ -296,7 +296,7 @@ export class MicBus {
         gainTarget: chain.params.muted ? 0 : chain.params.gain,
         gain: chain.gain.gain.value,
         send: chain.send.gain.value,
-        gated: chain.gate instanceof AudioWorkletNode,
+        gated: typeof AudioWorkletNode !== "undefined" && chain.gate instanceof AudioWorkletNode,
       };
     }
     return {

@@ -125,7 +125,14 @@ export class MicFeature {
     let peer = this.peers.get(clientId);
     if (decision.action === "new" || !peer) {
       if (peer) this.closePeer(peer, { keepBook: true });
-      peer = this.createPeer(clientId, offer.connId);
+      try {
+        peer = this.createPeer(clientId, offer.connId);
+      } catch {
+        this.book.forget(clientId);
+        this.core.notify("warn", "This TV browser cannot receive phone microphones here. Try the HTTPS TV link or use another browser.", { key: "tv-microphone-support" });
+        this.core.hub.send("rtc.hangup", { connId: offer.connId, reason: "host_error" }, clientId);
+        return;
+      }
     }
     this.ensureChannel(clientId);
     const target = peer;

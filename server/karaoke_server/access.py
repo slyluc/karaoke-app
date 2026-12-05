@@ -17,6 +17,7 @@ happens to have open in the same browser:
 from __future__ import annotations
 
 import secrets
+from http.cookies import SimpleCookie
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 from urllib.parse import parse_qs, urlsplit
@@ -72,6 +73,7 @@ class Access:
     secure: bool  # arrived on the HTTPS listener
     token_ok: bool
     client_ip: str | None
+    tv: bool = False
 
 
 def access_of(connection: HTTPConnection) -> Access:
@@ -97,6 +99,7 @@ class AccessControl:
         host_names: Callable[[], Iterable[str]],
         cors_origins: Iterable[str] = (),
     ) -> None:
+        self.tv_token: str | None = None
         self.token = token
         self.local_addresses = local_addresses
         self._host_names = host_names
@@ -115,12 +118,23 @@ class AccessControl:
         values = query.get(TOKEN_QUERY)
         return values[0] if values else None
 
+    def tv_matches(self, candidate: str | None) -> bool:
+        return bool(self.tv_token and candidate) and secrets.compare_digest(candidate.encode(), self.tv_token.encode())
+
     def evaluate(self, scope: Scope) -> Access:
         client = scope.get("client")
         client_ip = normalize_ip(client[0]) if client else None
         local = self.local_addresses.is_local(client_ip)
         secure = scope.get("scheme") in ("https", "wss")
-        return Access(local=local, secure=secure, token_ok=self.token_matches(self._scope_token(scope)), client_ip=client_ip)
+        candidate = self._scope_token(scope)
+        cookies = SimpleCookie()
+        try:
+            cookies.load(_header(scope, b"cookie") or "")
+        except Exception:
+            pass
+        cookie = cookies.get("karaoke_tv")
+        tv = self.tv_matches(candidate) or self.tv_matches(cookie.value if cookie else None)
+        return Access(local=local, secure=secure, token_ok=tv or self.token_matches(candidate), client_ip=client_ip, tv=tv)
 
     def known_host(self, name: str | None) -> bool:
         """Is ``name`` (from a Host or Origin header) a name or address of this machine?"""
@@ -182,7 +196,7 @@ class AccessMiddleware:
             await error_response(status, code, message)(scope, receive, send)
 
         # 1. Plain HTTP from another device: the certificate setup page and nothing else.
-        if not access.secure and not access.local:
+        if not access.secure and not access.local and not access.tv:
             if not is_ws and path in PLAIN_OPEN_PATHS and method in ("GET", "HEAD"):
                 await self.app(scope, receive, self._with_headers(send, path))
                 return
@@ -215,7 +229,14 @@ class AccessMiddleware:
                 )
                 return
 
-        await self.app(scope, receive, self._with_headers(send, path) if not is_ws else send)
+        async def tv_headers(message: Message) -> None:
+            if message["type"] == "http.response.start" and access.tv and control.tv_token:
+                message = {**message, "headers": [*message.get("headers", []),
+                    (b"set-cookie", f"karaoke_tv={control.tv_token}; Path=/; HttpOnly; SameSite=Strict".encode()),
+                    (b"cache-control", b"no-store")]}
+            await send(message)
+
+        await self.app(scope, receive, self._with_headers(tv_headers, path) if not is_ws else send)
 
     @staticmethod
     def _with_headers(send: Send, path: str) -> Send:

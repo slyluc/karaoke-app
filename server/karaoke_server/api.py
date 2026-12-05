@@ -21,7 +21,7 @@ from karaoke_contracts import (
 from karaoke_contracts.ws import TracksChanged
 from starlette.datastructures import UploadFile
 
-from .access import require_local
+from .access import require_local, access_of, new_room_token
 from .errors import ApiException, conflict, not_found, parse_model, read_json
 from .library import StaleRevision, TrackProblems, humanize_problem, is_track_id
 from .media import file_response, resolve_media_path
@@ -75,8 +75,46 @@ async def put_settings(request: Request) -> JSONResponse:
 
 @router.get("/api/session")
 async def get_session(request: Request) -> JSONResponse:
-    require_local(request)
+    if not access_of(request).tv:
+        require_local(request)
     return reply(state_of(request).session_info())
+
+
+def tv_info(state: ServerState) -> dict:
+    token = state.access.tv_token
+    host = state._url_host(state.lan_ip())
+    return {
+        "enabled": token is not None,
+        "url": f"http://{host}:{state.config.http_port}/?t={token}" if token else None,
+        "secureUrl": f"https://{host}:{state.config.https_port}/?t={token}" if token else None,
+    }
+
+
+@router.get("/api/tv")
+async def get_tv(request: Request) -> JSONResponse:
+    require_local(request)
+    return JSONResponse(tv_info(state_of(request)))
+
+
+@router.put("/api/tv")
+async def put_tv(request: Request) -> JSONResponse:
+    require_local(request)
+    body = await read_json(request)
+    if not isinstance(body, dict) or type(body.get("enabled")) is not bool:
+        raise ApiException(422, ErrorCode.VALIDATION_ERROR, "enabled must be a boolean")
+    state = state_of(request)
+    if body["enabled"]:
+        if state.access.tv_token is None:
+            state.access.tv_token = new_room_token()
+    else:
+        state.access.tv_token = None
+        host = state.hub.host
+        if host is not None and not host.is_loopback:
+            await state.hub.send_error(host, ErrorCode.FORBIDDEN, "TV access was turned off on the PC.")
+            await state.hub.leave(host)
+            if host.close:
+                await host.close(4403, "TV access was turned off on the PC.")
+    return JSONResponse(tv_info(state))
 
 
 # --------------------------------------------------------------------------- uploads

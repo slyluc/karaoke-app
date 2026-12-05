@@ -1,3 +1,4 @@
+import { TvControl } from "./TvControl";
 import { useState } from "react";
 import { useApp, useController } from "./context";
 
@@ -30,6 +31,7 @@ export function StartOverlay() {
         <button type="button" className="btn btn--primary btn--large" onClick={() => void start()} disabled={busy} autoFocus data-testid="start-button">
           Start
         </button>
+        <TvControl />
         <p className="overlay__status">
           <span className={`status-dot status-dot--${hubStatus === "open" ? "ok" : hubStatus === "closed" ? "bad" : "busy"}`} aria-hidden="true" />
           {hubStatus === "open"

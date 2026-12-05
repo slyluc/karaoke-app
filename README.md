@@ -47,3 +47,24 @@ If pasted links stop working after a YouTube change: `powershell -ExecutionPolic
 | `scripts/` | `setup.ps1`, `run.ps1`, `update-ytdlp.ps1` |
 | `handoffs/` | Reports from the build agents |
 | `data/` | Your library, models and certificates. Not in git; keep it private |
+
+## TV screen (requested by the project owner)
+
+Added at the owner's request: a PC-controlled **TV screen** switch lets a TV browser
+play the music and show lyrics while the PC continues running the server.
+
+1. Start the server normally (not `-LocalOnly`) and open `http://localhost:8080/` on the PC.
+2. Select **TV screen** (also available before Start), then enable **Allow TV to play music and show lyrics**.
+3. Open the displayed HTTP link in the TV browser on the same home network. No certificate installation is needed for this link.
+4. Press **Start**, then **Play** on the TV. The TV takes over the single host role; PC audio is suspended. An existing song is restored paused.
+5. On the PC, use **TV screen** in the takeover overlay to turn access off and reclaim playback. The TV disconnects and its link expires. Server restarts also disable TV access.
+
+TV links are separate from phone join links. Keep them within your trusted home network;
+the default TV link uses unencrypted HTTP to avoid smart-TV certificate limitations.
+The existing private-network firewall rule for TCP 8080 must allow the connection.
+Phones continue using HTTPS on port 8443. Phone microphone reception depends on the
+TV browser's WebRTC support; the TV panel also provides an HTTPS link for browsers
+that require a secure context (the TV must trust the karaoke CA). HTTP may lack the
+optional AudioWorklet noise gate. Actual TV sound, lyrics and phone microphones still
+need verification on the owner's TV. This change was requested by the owner; validation
+is intentionally limited to the player build and targeted server access checks.
