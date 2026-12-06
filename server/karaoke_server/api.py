@@ -25,6 +25,7 @@ from starlette.datastructures import UploadFile
 from .access import require_local, access_of, new_room_token
 from .errors import ApiException, conflict, not_found, parse_model, read_json
 from .library import StaleRevision, TrackProblems, humanize_problem, is_track_id
+from .compat import ensure_compat
 from .media import file_response, resolve_media_path
 from .state import ServerState
 
@@ -250,4 +251,13 @@ async def delete_track(track_id: str, request: Request) -> JSONResponse:
 async def get_media(track_id: str, path: str, request: Request) -> Response:
     state = state_of(request)
     find_track(state, track_id)
-    return file_response(request, resolve_media_path(state.library.track_dir(track_id), path))
+    source = resolve_media_path(state.library.track_dir(track_id), path)
+    fmt = request.query_params.get("format")
+    if fmt:
+        # A browser that cannot decode FLAC (smart TVs) asks for a converted copy.
+        try:
+            channels = int(request.query_params.get("channels", "2"))
+        except ValueError:
+            channels = 0
+        source = await ensure_compat(source, fmt, channels)
+    return file_response(request, source)

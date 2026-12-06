@@ -107,10 +107,17 @@ export function mediaUrl(trackId: string, path: string): string {
 }
 
 /** Fetch a media file as bytes. */
-export async function fetchMedia(trackId: string, path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+export async function fetchMedia(
+  trackId: string,
+  path: string,
+  signal?: AbortSignal,
+  variant: "original" | "mp3" | "mp3-mono" = "original",
+): Promise<ArrayBuffer> {
+  // Browsers that cannot decode FLAC (smart TVs) ask the server for a converted copy.
+  const query = variant === "mp3" ? "?format=mp3" : variant === "mp3-mono" ? "?format=mp3&channels=1" : "";
   let response: Response;
   try {
-    response = await fetch(mediaUrl(trackId, path), { headers: authHeaders(), signal });
+    response = await fetch(mediaUrl(trackId, path) + query, { headers: authHeaders(), signal });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw networkFailure();

@@ -5,6 +5,7 @@
  */
 import type { PlaybackState, PlaybackStatus, Track } from "@contracts";
 import { ApiFailure, fetchMedia } from "../api/rest";
+import { StemDecodeError } from "../audio/stemLoader";
 import { errorSentence } from "../lib/messages";
 import { clampOffset } from "../lyrics/view";
 import type { Core } from "./core";
@@ -100,7 +101,7 @@ export class PlaybackFeature {
       this.publish();
       await engine.load(track, {
         signal: abort.signal,
-        fetchStem: (path, signal) => fetchMedia(track.id, path, signal),
+        fetchStem: (path, variant, signal) => fetchMedia(track.id, path, signal, variant),
         onProgress: (fraction) => {
           if (!abort.signal.aborted) this.setView({ loadProgress: fraction });
         },
@@ -123,7 +124,8 @@ export class PlaybackFeature {
       engine.unload();
       this.setView(idlePlayback());
       this.publish();
-      this.core.notify("error", `That song couldn't be loaded. ${errorSentence(error)}`, { key: "load-failed" });
+      const reason = error instanceof StemDecodeError ? error.message : errorSentence(error);
+      this.core.notify("error", `That song couldn't be loaded. ${reason}`, { key: "load-failed" });
       return false;
     }
   }

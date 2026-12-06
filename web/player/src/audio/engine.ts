@@ -17,6 +17,7 @@
 import type { Track } from "@contracts";
 import { createTap, type Level, type LevelTap } from "./levels";
 import { STEM_NAMES, type StemName } from "./mixerState";
+import { StemLoader, type StemVariant } from "./stemLoader";
 import {
   hasEnded,
   heardPosition,
@@ -92,7 +93,7 @@ export function createLimiter(ctx: BaseAudioContext, settings: LimiterSettings):
 
 export interface LoadOptions {
   /** Fetch one stem file of the track as bytes. */
-  fetchStem: (path: string, signal: AbortSignal) => Promise<ArrayBuffer>;
+  fetchStem: (path: string, variant: StemVariant, signal: AbortSignal) => Promise<ArrayBuffer>;
   signal: AbortSignal;
   /** 0..1 while stems download and decode. */
   onProgress?: (fraction: number) => void;
@@ -147,6 +148,9 @@ export class AudioEngine {
   /** Bumped whenever sources are stopped or restarted, so stale `onended` callbacks are ignored. */
   private generation = 0;
   private lastStart: EngineDebug["lastStart"] = null;
+
+  /** Remembers which audio format this browser can decode (FLAC, or MP3 on many TVs). */
+  private readonly stemLoader = new StemLoader();
 
   constructor(context?: AudioContext) {
     // Created up front (suspended until a user gesture) so stems can be decoded and
@@ -222,20 +226,12 @@ export class AudioEngine {
       const stem = track.audio.stems[name];
       return stem ? [{ name, path: stem.path }] : [];
     });
-    let done = 0;
-    const steps = wanted.length * 2;
-    const step = () => options.onProgress?.(++done / steps);
-
-    const buffers = await Promise.all(
-      wanted.map(async ({ name, path }) => {
-        const bytes = await options.fetchStem(path, options.signal);
-        step();
-        const buffer = await this.ctx.decodeAudioData(bytes);
-        step();
-        return { name, buffer };
-      }),
-    );
-    if (options.signal.aborted) throw new DOMException("Loading was cancelled", "AbortError");
+    const buffers = await this.stemLoader.load(wanted, {
+      fetchStem: options.fetchStem,
+      decode: (bytes) => this.ctx.decodeAudioData(bytes),
+      signal: options.signal,
+      onProgress: options.onProgress,
+    });
 
     let duration = Infinity;
     for (const { name, buffer } of buffers) {
