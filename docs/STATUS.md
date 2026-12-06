@@ -94,6 +94,8 @@ State at the pause (all three confirmed, trees clean):
 
 - 2026-12-06: `pipeline-rap` merged into `main` (`01bfc79`); 169 non-GPU pipeline tests pass on main. The owner's song `trk_rpc9kfc05fqt` in `data/library` is **not yet re-aligned**: the current karaoke screen has no re-align button (that arrives with the C7 editor), so it needs either the editor merge or `POST /api/tracks/trk_rpc9kfc05fqt/realign` with the pasted text while the server runs.
 
+- 2026-12-06: `phase3-player` merged into `main` (`54a697b`): lyric editor (C7) and scoring (C8). Orchestrator re-ran 164 unit tests and the build on main; `web/player/dist` rebuilt. Open: contract request to state whether `pitch.frames.startServerMs` includes mic delay and what scale `rms` uses (decide when merging `phase3-mobile`). Waiting for `phase3-mobile`, then `tests/integration` on the merged build.
+
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
 Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).
