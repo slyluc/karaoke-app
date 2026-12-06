@@ -17,6 +17,8 @@ function command(patch: Partial<QueueCommand> & Pick<QueueCommand, "action">): Q
 export class QueueFeature {
   private offs: Array<() => void> = [];
   private upNextTimer: ReturnType<typeof setTimeout> | null = null;
+  /** While true (the lyric editor is open), a song that ends is not followed by the next one. */
+  private held = false;
 
   constructor(
     private readonly core: Core,
@@ -102,7 +104,7 @@ export class QueueFeature {
   /** The song on stage ended by itself: announce the next one and start it after a short pause. */
   private scheduleUpNext(): void {
     const first = this.items[0];
-    if (!first) return;
+    if (!first || this.held) return;
     this.clearTimer();
     this.core.store.set({
       upNext: { queueId: first.queueId, title: first.title, artist: first.artist, requestedBy: this.singerOf(first), startsAtMs: Date.now() + UP_NEXT_DELAY_MS },
@@ -111,6 +113,15 @@ export class QueueFeature {
       this.upNextTimer = null;
       this.next();
     }, UP_NEXT_DELAY_MS);
+  }
+
+  /**
+   * Stop (or allow again) the automatic start of the next song. The lyric editor holds it:
+   * a song played to its end while someone is editing must not be replaced by the next one.
+   */
+  holdAutoAdvance(hold: boolean): void {
+    this.held = hold;
+    if (hold) this.cancelUpNext();
   }
 
   /** Stay on the finished song; the queue is left as it is. */

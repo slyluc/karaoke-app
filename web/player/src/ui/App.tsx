@@ -5,6 +5,7 @@ import { QueuePanel } from "./queue/QueuePanel";
 import { UpNextCard } from "./stage/UpNextCard";
 import type { PlayerController } from "../app/controller";
 import { ControllerContext, useApp, useController } from "./context";
+import { EditorScreen } from "./editor/EditorScreen";
 import { useShortcuts } from "./hooks";
 import { Icon } from "./Icon";
 import { LibraryView } from "./library/LibraryView";
@@ -35,6 +36,7 @@ function Shell() {
   const hubFatal = useApp((s) => s.hubFatal);
   const audioStarted = useApp((s) => s.audio.started);
   const trackId = useApp((s) => s.playback.trackId);
+  const editing = useApp((s) => s.editor !== null);
 
   const [view, setView] = useState<View>("library");
   const [mixerOpen, setMixerOpen] = useState(false);
@@ -46,7 +48,14 @@ function Shell() {
   }, [trackId]);
 
   useShortcuts((event) => {
+    // The lyric editor has its own keyboard (Space taps, arrows nudge): nothing here may fire under it.
+    if (editing) return false;
     switch (event.key) {
+      case "e":
+      case "E":
+        if (view !== "stage" || !trackId) return false;
+        void controller.editor.open(trackId);
+        return true;
       case " ":
         controller.playback.toggle();
         return true;
@@ -96,9 +105,12 @@ function Shell() {
 
   return (
     <>
-      {view === "stage" && trackId ? (
+      {editing ? (
+        <EditorScreen />
+      ) : view === "stage" && trackId ? (
         <StageView
           onLibrary={() => setView("library")}
+          onEditLyrics={() => void controller.editor.open(trackId)}
           mixerOpen={mixerOpen}
           onToggleMixer={() => setMixerOpen((open) => !open)}
           controlsTransport={<NextButton />}
@@ -120,6 +132,7 @@ function Shell() {
           <LibraryView
             currentTrackId={trackId}
             onSing={(track) => void controller.playback.loadTrack(track.id, { autoplay: true })}
+            onEdit={(track) => void controller.editor.open(track.id)}
             onQueue={(track) => {
               if (controller.queue.add(track.id)) controller.notify("success", `“${track.title}” is in the queue.`, { key: "queued", ttlMs: 2500 });
             }}
@@ -136,7 +149,7 @@ function Shell() {
       <MixerPanel open={mixerOpen} onClose={() => setMixerOpen(false)} voices={<VoicesSection guard={<GuardStatus />} />} />
       <ConnectionBanner />
       <JoinOverlay open={joinOpen} onClose={() => setJoinOpen(false)} />
-      <Toasts raised={view === "stage" || trackId !== null} />
+      <Toasts raised={!editing && (view === "stage" || trackId !== null)} />
       {!audioStarted ? <StartOverlay /> : null}
       {hubFatal ? <ReplacedOverlay /> : null}
     </>

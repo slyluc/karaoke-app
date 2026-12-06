@@ -1,0 +1,774 @@
+/* ------------------------------------------------------------------ the lyric editor */
+
+/*
+ * A workspace for the PC, not for the sofa: denser than the rest of the app, but with the
+ * same ink, cream and marigold. Marigold still means "this is being sung / this is the one".
+ * Confidence has its own two colours: marigold-brown for "unsure", rose for "very unsure".
+ */
+.editor {
+  --sure: rgba(61, 214, 195, 0.75);
+  --unsure: #d99a2b;
+  --doubtful: var(--rose);
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  height: 100vh;
+  background:
+    radial-gradient(60% 45% at 100% 0%, rgba(74, 50, 140, 0.32) 0%, transparent 65%),
+    var(--ink-900);
+}
+
+.editor__top {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 0.8rem clamp(1rem, 2vw, 2rem);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.editor__heading {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.editor__label {
+  color: var(--marigold);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.editor__title {
+  overflow: hidden;
+  font-size: 1.35rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor__artist {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.editor__state {
+  color: var(--text-faint);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.editor__state[data-dirty="true"] {
+  color: var(--marigold);
+}
+
+.editor__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.editor__banner {
+  margin: 0.7rem clamp(1rem, 2vw, 2rem) 0;
+}
+
+.banner--warn {
+  background: var(--marigold-soft);
+  color: var(--cream);
+}
+
+.banner--warn svg {
+  color: var(--marigold);
+}
+
+.editor__wait {
+  grid-row: 4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.editor__wait-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.editor__body {
+  grid-row: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(21rem, 30rem);
+  min-height: 0;
+}
+
+.editor__main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor__busy {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(12, 10, 18, 0.82);
+  backdrop-filter: blur(3px);
+}
+
+.editor__busy-card {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
+  width: min(26rem, 80%);
+  padding: 1.5rem 1.6rem;
+  border-radius: var(--radius-l);
+  background: var(--ink-800);
+  box-shadow: var(--shadow-pop);
+}
+
+.editor__busy-card .progress {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------------ the lines */
+
+.ed-lines {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.ed-lines__head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem clamp(1rem, 2vw, 2rem);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.ed-lines__count {
+  color: var(--text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ed-lines__summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.ed-key {
+  font-weight: 700;
+}
+
+.ed-key--unsure {
+  color: var(--unsure);
+}
+
+.ed-key--doubtful {
+  color: var(--doubtful);
+}
+
+.ed-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 clamp(0.5rem, 1.2vw, 1.25rem) 40vh;
+  list-style: none;
+  overflow-y: auto;
+  scroll-padding-block: 5rem 9rem;
+}
+
+.ed-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.2rem 4.3rem minmax(0, 1fr) 3.2rem;
+  align-items: start;
+  column-gap: 0.4rem;
+  padding: 0.05rem 0.6rem 0.15rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+}
+
+/* How sure the automatic timing was, as a stripe down the left edge. */
+.ed-line::before {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  left: 0.15rem;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.ed-line[data-sureness="unsure"]::before {
+  background: var(--unsure);
+}
+
+.ed-line[data-sureness="doubtful"]::before {
+  background: var(--doubtful);
+}
+
+.ed-line[data-sureness="placeholder"]::before {
+  background: repeating-linear-gradient(180deg, var(--text-faint) 0 3px, transparent 3px 6px);
+}
+
+.ed-line:hover {
+  background: rgba(245, 239, 228, 0.03);
+}
+
+.ed-line[data-selected="true"] {
+  grid-template-columns: 2.2rem 4.3rem minmax(0, 1fr) 3.2rem auto;
+  padding-top: 0.45rem;
+  padding-bottom: 0.55rem;
+  border-color: var(--hairline-strong);
+  background: var(--ink-800);
+}
+
+/* The line being sung right now. */
+.ed-line[data-now="true"] .ed-line__time {
+  color: var(--ink-950);
+  background: var(--marigold);
+}
+
+/* Tap-along is waiting for this one. */
+.ed-line[data-tap-next="true"] {
+  border-color: var(--marigold);
+  background: var(--marigold-soft);
+}
+
+.ed-line[data-looping="true"] .ed-line__no {
+  color: var(--teal);
+}
+
+.ed-line__no {
+  padding-top: 0.4rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.ed-line__time {
+  margin-top: 0.12rem;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.ed-line__time:hover:not(:disabled) {
+  background: rgba(245, 239, 228, 0.1);
+  color: var(--text);
+}
+
+.ed-line__main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.ed-line__text {
+  width: 100%;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.98rem;
+  text-overflow: ellipsis;
+}
+
+.ed-line__text:hover:not(:disabled) {
+  border-color: var(--hairline);
+}
+
+.ed-line__text:focus-visible {
+  border-color: var(--marigold);
+  background: var(--ink-850);
+  box-shadow: 0 0 0 3px var(--marigold-soft);
+}
+
+.ed-line--draft .ed-line__text {
+  border-color: var(--hairline-strong);
+  background: var(--ink-850);
+}
+
+.ed-line--draft .ed-line__no {
+  color: var(--marigold);
+  font-size: 1rem;
+  padding-top: 0.3rem;
+}
+
+/* One thin segment per word, as long as the word is sung, coloured by how sure its timing is. */
+.ed-strip {
+  display: flex;
+  gap: 2px;
+  height: 3px;
+  margin: 0 0.5rem;
+}
+
+.ed-strip span {
+  flex-basis: 0;
+  min-width: 2px;
+  border-radius: 2px;
+  background: rgba(245, 239, 228, 0.14);
+}
+
+.ed-strip span[data-level="sure"] {
+  background: var(--sure);
+}
+
+.ed-strip span[data-level="unsure"] {
+  background: var(--unsure);
+}
+
+.ed-strip span[data-level="doubtful"] {
+  background: var(--doubtful);
+}
+
+/* The selected line shows its words, each one a button. */
+.ed-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.25rem 0.35rem 0;
+}
+
+.ed-word {
+  display: grid;
+  justify-items: start;
+  padding: 0.2rem 0.5rem 0.25rem;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  background: var(--ink-750);
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.ed-word small {
+  color: var(--text-faint);
+  font-size: 0.68rem;
+}
+
+.ed-word[data-level="sure"] {
+  border-bottom-color: var(--sure);
+}
+
+.ed-word[data-level="unsure"] {
+  border-bottom-color: var(--unsure);
+}
+
+.ed-word[data-level="doubtful"] {
+  border-bottom-color: var(--doubtful);
+}
+
+.ed-word:hover {
+  background: var(--ink-700);
+}
+
+.ed-word[aria-pressed="true"] {
+  border-color: var(--marigold);
+  background: var(--marigold-soft);
+}
+
+.ed-word[data-tap-next="true"] {
+  border-color: var(--marigold);
+  color: var(--marigold);
+}
+
+.ed-line__sure {
+  display: grid;
+  justify-items: end;
+  padding-top: 0.55rem;
+}
+
+.ed-meter {
+  display: block;
+  width: 2.6rem;
+  height: 0.3rem;
+  border-radius: var(--radius-pill);
+  background: var(--ink-600);
+  overflow: hidden;
+}
+
+.ed-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sure);
+}
+
+.ed-meter[data-level="unsure"] span {
+  background: var(--unsure);
+}
+
+.ed-meter[data-level="doubtful"] span {
+  background: var(--doubtful);
+}
+
+.ed-pill {
+  margin-top: -0.3rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 239, 228, 0.08);
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ed-line__actions {
+  display: flex;
+  align-items: center;
+  padding-left: 0.3rem;
+}
+
+.ed-line__actions .icon-btn {
+  width: 2.2rem;
+  height: 2.2rem;
+}
+
+.ed-line__actions .icon-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+/* ------------------------------------------------------------------ no lyrics yet, and pasting */
+
+.ed-empty {
+  display: grid;
+  align-content: start;
+  gap: 0.8rem;
+  width: min(46rem, 100%);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vh, 3rem) clamp(1rem, 2vw, 2rem);
+  overflow-y: auto;
+}
+
+.ed-empty > p {
+  color: var(--text-muted);
+}
+
+.ed-paste {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.ed-paste__text {
+  min-height: 16rem;
+  font-size: 1rem;
+}
+
+.ed-paste__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.ed-paste__actions .field__hint {
+  margin-right: auto;
+}
+
+/* ------------------------------------------------------------------ the side: preview, transport, tools */
+
+.ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-height: 0;
+  padding: 0.9rem clamp(0.75rem, 1.4vw, 1.5rem) 0;
+  border-left: 1px solid var(--hairline);
+  overflow: hidden;
+}
+
+.ed-preview {
+  display: grid;
+  gap: 0.6rem;
+  flex: none;
+}
+
+/* A small copy of the stage, lit the same way. */
+.ed-preview__screen {
+  display: grid;
+  place-items: center;
+  min-height: 9.5rem;
+  padding: 0.9rem 0.8rem;
+  border-radius: var(--radius-m);
+  background:
+    radial-gradient(85% 70% at 50% -20%, rgba(88, 60, 168, 0.55) 0%, transparent 66%),
+    var(--ink-950);
+  overflow: hidden;
+}
+
+.ed-preview__note {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  max-width: 22rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.ed-preview__note .progress {
+  width: 12rem;
+}
+
+/* The stage's own lyric component, scaled down. */
+.lyrics--preview {
+  gap: 0.5rem;
+}
+
+.lyrics--preview .lyrics__main {
+  min-height: 4.6rem;
+}
+
+.lyrics--preview .lyrics__next {
+  min-height: 1.5rem;
+}
+
+.lyrics--preview .lyric-line {
+  max-width: 100%;
+}
+
+.lyrics--preview .lyric-line--main {
+  font-size: clamp(1.25rem, 1.75vw, 1.9rem);
+}
+
+.lyrics--preview .lyric-line--next {
+  font-size: clamp(0.85rem, 1.05vw, 1.1rem);
+}
+
+.lyrics--preview .titlecard__title {
+  font-size: 1.3rem;
+}
+
+.lyrics--preview .titlecard__artist,
+.lyrics--preview .titlecard__note {
+  font-size: 0.85rem;
+}
+
+.lyrics--preview .break {
+  transform: scale(0.6);
+}
+
+.lyrics--preview .countdown {
+  transform: scale(0.6);
+  transform-origin: center bottom;
+}
+
+.ed-transport {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ed-transport__time {
+  min-width: 3.6rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.play-btn--small {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+.play-btn--small svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Only the tools scroll: the preview and the transport stay where they are. */
+.ed-tools {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  flex: 1;
+  min-height: 0;
+  margin-right: -0.5rem;
+  padding: 0 0.5rem 1.5rem 0;
+  overflow-y: auto;
+}
+
+.ed-tool {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem 0.9rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-m);
+}
+
+.ed-tool h3 {
+  font-size: 0.95rem;
+}
+
+.ed-tool__hint {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.ed-tool__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ed-tool .segmented button {
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  font-size: 0.82rem;
+}
+
+.ed-tool .offset {
+  justify-self: start;
+}
+
+.flip {
+  transform: scaleX(-1);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05em 0.4em;
+  border: 1px solid var(--hairline-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--ink-750);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Tap-along, while it runs: the line to tap, large. */
+.ed-tap {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.ed-tap__label {
+  color: var(--marigold);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ed-tap__next {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.ed-tap__next span[data-state="done"] {
+  color: var(--text-faint);
+}
+
+.ed-tap__next span[data-state="next"] {
+  color: var(--marigold);
+}
+
+.ed-tap__then {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-tap__pad {
+  min-height: 2.8rem;
+  padding: 0 1.4rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.ed-keys {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.ed-keys summary {
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ed-keys dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: 0.6rem 0 0;
+}
+
+.ed-keys dt {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ed-keys dd {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ ways in: library and stage */
+
+.badge--action {
+  border: 0;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+
+.badge--action:hover {
+  background: rgba(255, 178, 36, 0.28);
+}
+
+.badge--action svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+.stage__flags {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+@media (max-width: 1000px) {
+  .editor__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .ed-side {
+    max-height: 45vh;
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+  }
+}

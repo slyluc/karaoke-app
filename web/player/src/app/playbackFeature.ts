@@ -35,6 +35,8 @@ export class PlaybackFeature {
   private offsetTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while the offset on screen differs from what the server has. */
   private offsetDirty = false;
+  /** The save of the latest nudge, so others can wait for it to land. */
+  private offsetSave: Promise<void> = Promise.resolve();
 
   /** Called when a song ended by itself (the queue feature decides what comes next). */
   onSongEnded: (() => void) | null = null;
@@ -222,8 +224,33 @@ export class PlaybackFeature {
     this.offsetTimer = setTimeout(() => {
       this.offsetTimer = null;
       const current = this.view.track;
-      if (current) void this.saveOffset(current, this.view.offsetMs);
+      if (current) this.offsetSave = this.saveOffset(current, this.view.offsetMs);
     }, OFFSET_SAVE_DELAY_MS);
+  }
+
+  /**
+   * Resolves once a nudge that is still on its way to the server has landed (or failed).
+   * The lyric editor waits for this before it reads the track, so its own save is not
+   * based on a revision that is about to be replaced.
+   */
+  async settleOffset(): Promise<void> {
+    this.flushOffset();
+    await this.offsetSave;
+  }
+
+  /**
+   * The lyric editor saved (or re-timed) the lyrics of this track: show them on the stage
+   * right away and tell the phones (`lyricsRevision` changed). Nothing else about the
+   * song on stage changes.
+   */
+  adoptTrack(track: Track): void {
+    if (this.view.trackId !== track.id || !this.view.track) return;
+    // A nudge made before the edit must not be written over it afterwards.
+    if (this.offsetTimer) clearTimeout(this.offsetTimer);
+    this.offsetTimer = null;
+    this.offsetDirty = false;
+    this.setView({ track, offsetMs: track.lyrics.offsetMs });
+    this.publish();
   }
 
   /** A track's document changed on the server (lyrics edited or re-timed elsewhere): pick it up. */
@@ -248,7 +275,7 @@ export class PlaybackFeature {
     clearTimeout(this.offsetTimer);
     this.offsetTimer = null;
     const track = this.view.track;
-    if (track) void this.saveOffset(track, this.view.offsetMs);
+    if (track) this.offsetSave = this.saveOffset(track, this.view.offsetMs);
   }
 
   private async saveOffset(track: Track, offsetMs: number, attempt = 0): Promise<void> {

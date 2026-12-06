@@ -2,8 +2,9 @@
  * Everything the React tree renders from. Written by the controller only.
  * High-rate values (song position, level meters) are deliberately not here.
  */
-import type { HubStatus, MixerState, PlaybackStatus, QueueItem, RoomState, SessionInfo, Track, TrackSummary } from "@contracts";
+import type { HubStatus, LyricsStatus, MixerState, PlaybackStatus, QueueItem, RoomState, SessionInfo, Track, TrackSummary } from "@contracts";
 import { defaultMixer } from "../audio/mixerState";
+import type { EditorDoc } from "../editor/doc";
 import type { JobView } from "../library/jobs";
 
 export type NoticeKind = "info" | "success" | "warn" | "error";
@@ -70,6 +71,49 @@ export interface GuardView {
   lastHowlHz: number | null;
 }
 
+/** Tap-along: "line" marks the start of each line, "word" the start of each word. */
+export type TapMode = "line" | "word";
+
+/** The lyric editor. Null in `AppState` while it is closed. */
+export interface EditorView {
+  trackId: string;
+  title: string;
+  artist: string | null;
+  language: string | null;
+  durationSec: number;
+  /** "loading" until the track has been fetched; "failed" when it could not be. */
+  phase: "loading" | "ready" | "failed";
+  loadError: string | null;
+  /** `lyrics.status` as the server last reported it. */
+  serverStatus: LyricsStatus;
+  /** `lyrics.revision` the working copy is based on. */
+  baseRevision: number;
+  /** The working copy. Always satisfies the track rules. */
+  doc: EditorDoc;
+  /** True when the working copy differs from what the server has. */
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  selectedLineId: string | null;
+  /** Index of the selected word inside the selected line, or null when the whole line is selected. */
+  selectedWord: number | null;
+  saving: boolean;
+  /** The last thing that went wrong (saving, timing automatically), in plain words. */
+  error: string | null;
+  /** Set when the lyrics changed on the server while this copy has edits of its own. */
+  conflict: { revision: number } | null;
+  /** Set while "time it automatically" runs. `jobId` is null until the server has answered. */
+  realign: { jobId: string | null; label: string; progress: number; cancelling: boolean } | null;
+  /** Set while tap-along runs. `lineIndex` equals the number of lines once the last one was tapped. */
+  tap: { mode: TapMode; lineIndex: number; wordIndex: number; taps: number } | null;
+  /** The line that plays round and round, if any. */
+  loopLineId: string | null;
+  /** True when the editor itself put the song on the karaoke screen (so it takes it off again when it closes). */
+  ownsStage: boolean;
+  /** Asks the screen to put the keyboard into a line's text field. `nonce` makes each request distinct. */
+  focus: { lineId: string; caret: number | null; nonce: number } | null;
+}
+
 export interface AudioView {
   /** True once the Start button resumed the AudioContext. */
   started: boolean;
@@ -102,6 +146,8 @@ export interface AppState {
   room: RoomState | null;
   session: SessionInfo | null;
   sessionError: string | null;
+  // --- lyric editor
+  editor: EditorView | null;
   // --- messages
   notices: Notice[];
 }
@@ -129,6 +175,7 @@ export function initialState(): AppState {
     room: null,
     session: null,
     sessionError: null,
+    editor: null,
     notices: [],
   };
 }

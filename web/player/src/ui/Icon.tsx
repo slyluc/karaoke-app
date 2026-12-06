@@ -122,6 +122,47 @@ const PATHS = {
       <path d="M20 4.500V9h-4.500" />
     </>
   ),
+  edit: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+      <path d="m13 7 4 4" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M8 5.500 4 9.500l4 4" />
+      <path d="M4 9.500h10a5.500 5.500 0 0 1 0 11h-3" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="m16 5.500 4 4-4 4" />
+      <path d="M20 9.500H10a5.500 5.500 0 0 0 0 11h3" />
+    </>
+  ),
+  loop: (
+    <>
+      <path d="M17 3.500 20.500 7 17 10.500" />
+      <path d="M20.500 7H8a4.500 4.500 0 0 0-4.500 4.500" />
+      <path d="M7 20.500 3.500 17 7 13.500" />
+      <path d="M3.500 17H16a4.500 4.500 0 0 0 4.500-4.500" />
+    </>
+  ),
+  wand: (
+    <>
+      <path d="m4 20 10.500-10.500" />
+      <path d="M17.500 3v3.500M15.750 4.750h3.500M9 3.500v2.500M7.750 4.750h2.500M19.500 11v2.500M18.250 12.250h2.500" />
+    </>
+  ),
+  back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  split: <path d="M12 4v16M8 9l-4 3 4 3M16 9l4 3-4 3" />,
+  join: <path d="M12 4v16M3.500 9l4 3-4 3M20.500 9l-4 3 4 3" />,
+  tap: (
+    <>
+      <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="8" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
