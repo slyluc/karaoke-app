@@ -6,11 +6,11 @@ Worktree: `.claude/worktrees/phase3-mobile`, branch `phase3-mobile`. Everything 
 
 ## Milestones
 - [x] D6 — pitch detection and the score-only fallback (report: handoffs/D-D6.json, commit be2b4b9)
-- [ ] D7 — lyrics and scores on the phone  <- IN PROGRESS (session 2), final verification
+- [x] D7 — lyrics and scores on the phone (report: handoffs/D-D7.json)
 
-## Current step (session 2, 2026-12-06)
-Code, CSS, e2e tests, screenshots and README for D7 are done and committed (a366f1d, afc4e96 and the
-README commit). Remaining: run all four commands on the final code, write handoffs/D-D7.json, commit.
+## Current step
+Phase 3 work of agent D is complete. Final run on the final code: build ok, npm test 301 passed,
+npm run test:e2e 101 passed (7.0 min), npm run test:e2e:build 3 passed. Ports 8788/5174 free.
 
 ## Done in session 2
 - Type-check of the WIP: one unused import fixed. Unit tests 301 passed.

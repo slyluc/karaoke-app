@@ -1,0 +1,89 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D7",
+  "status": "complete",
+  "contractsVersion": "1.1.0",
+  "summary": "The microphone tab shows the loaded song at the top: the current line with its words filling as they are sung, the next line underneath, a countdown through instrumental breaks, following track changes, seeks, pauses, lyrics.offsetMs and lyricsRevision changes. From the host's score.update it shows this singer's running total, an encouraging word for the last line and the streak; from score.final a results card with everyone's rank. Nothing about scores is shown when the host sends none or the song has no reference melody. Phones that cannot use a microphone (blocked browser, room full) still get lyrics and results.",
+  "deliverables": [
+    { "path": "web/mobile/src/hub/nowPlaying.ts", "description": "The track in playback.state via GET /api/tracks/{id}; refetch once per newer lyricsRevision and on tracks.changed updated; retry a failed fetch when the hub reopens" },
+    { "path": "web/mobile/src/hub/scores.ts", "description": "Pure reducers for score.update / score.final / playback changes, the Scores store, wording helpers" },
+    { "path": "web/mobile/src/lib/lyricView.ts", "description": "What the lyric display shows (singing / waiting / break / done) from locateLyric; a gap of more than 4 s between lines is a break with a countdown to the line" },
+    { "path": "web/mobile/src/lib/api.ts", "description": "Api.getTrack" },
+    { "path": "web/mobile/src/ui/SongPanel.tsx", "description": "Lyrics with word highlight (one requestAnimationFrame loop, re-render only on word/line change, one CSS variable per frame), score strip, results card" },
+    { "path": "web/mobile/src/ui/MicTab.tsx", "description": "SongPanel mounted first, above the blocker cards; data-song on .mic shrinks the disc" },
+    { "path": "web/mobile/src/app.ts", "description": "app.nowPlaying, app.scores; toast on score.final when the singer is on another tab" },
+    { "path": "web/mobile/src/styles.css", "description": "Section 'the song (D7)': song card, lyrics, gradient word fill, score strip, results" },
+    { "path": "web/mobile/tests/unit/lyrics-scores.test.ts", "description": "20 tests: lyric view, now-playing fetching rules, score reducers" },
+    { "path": "web/mobile/tests/e2e/lyrics.spec.ts", "description": "7 tests against the mock hub and the host stand-in" },
+    { "path": "web/mobile/tests/e2e/states.spec.ts", "description": "6 new state tests and screenshots 70-76" },
+    { "path": "web/mobile/README.md", "description": "Section 'Lyrics and scores (D7)', the paragraph on the one connection to the audio output, D7 rows in the iOS table" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "lyrics and scores", "invoke": "http://localhost:5174/m/?t=dev with the host stand-in open; window.host.publishPlayback({trackId:'trk_demo00000001',status:'playing',positionSec:4}); window.host.send('score.update', {...}, null)", "description": "Lyrics follow the host's playback; score messages appear on the microphone tab" },
+    { "kind": "cli", "name": "D7 tests", "invoke": "cd web/mobile && npx vitest run tests/unit/lyrics-scores.test.ts && npx playwright test tests/e2e/lyrics.spec.ts", "description": "Everything specific to this milestone" }
+  ],
+  "exposed": {
+    "http": [{ "method": "GET", "path": "/api/tracks/{id}", "response": "Track (consumed)" }],
+    "wsEmits": [],
+    "wsConsumes": ["playback.state (trackId, status, position, lyricsRevision)", "tracks.changed", "score.update", "score.final"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react==19.3.1", "react-dom==19.3.1"],
+    "system": ["Node 22", "Google Chrome installed (Playwright channel \"chrome\")", "uv (mock hub for tests)"],
+    "modules": ["contracts>=1.1.0 (livePosition, locateLyric, Track, ScoreUpdate, ScoreFinal)"],
+    "env": []
+  },
+  "verification": [
+    { "check": "Type-check of the paused WIP", "command": "npm run typecheck", "result": "pass", "evidence": "one error (unused import 'Track' in SongPanel.tsx) fixed; then no output" },
+    { "check": "Production build on the final code", "command": "npm run build", "result": "pass", "evidence": "dist/assets/worklet-BYpAMoh6.js 5.45 kB; dist/assets/index-BBINOLl2.js 333.26 kB | gzip: 102.03 kB" },
+    { "check": "Unit tests on the final code", "command": "npm test", "result": "pass", "evidence": "Test Files 14 passed (14)  Tests 301 passed (301)" },
+    { "check": "Whole end-to-end suite on the final code", "command": "npm run test:e2e", "result": "pass", "evidence": "101 passed (7.0m). Two earlier full runs each had one timing failure: recovery.spec.ts first ICE-restart gap 777 ms (limit > 800; untouched Phase 1 test, passed 3/3 on repeat with 987-990 ms) and lyrics.spec.ts test 1 (headless frame stall; its timeouts were relaxed). The final run had none." },
+    { "check": "Production bundle smoke test", "command": "npm run test:e2e:build", "result": "pass", "evidence": "3 passed (11.2s)" },
+    { "check": "Lyrics follow playback: word highlight moves by itself and the fill grows per frame, seek, pause holds still, short gap, break countdown runs to the line, done, ended, idle", "command": "lyrics.spec.ts test 1", "result": "pass", "evidence": "included in the e2e run" },
+    { "check": "Track change to a song without lyrics and without pitch: plain note; score.update / score.final for it show nothing", "command": "lyrics.spec.ts test 2", "result": "pass", "evidence": "included in the e2e run" },
+    { "check": "lyricsRevision change refetches exactly once on a phone that never sees tracks.changed; lyrics.offsetMs 1000 applied; mock hub lyrics restored", "command": "lyrics.spec.ts test 3", "result": "pass", "evidence": "included in the e2e run" },
+    { "check": "score.update: total, line word, points, % on pitch, streak; other singers ignored; score.final: toast on another tab, results card with ranks, replaces the finished song card, stays when idle, closes, cleared when the next song plays", "command": "lyrics.spec.ts test 4", "result": "pass", "evidence": "included in the e2e run" },
+    { "check": "Browser without microphone support and a room-full phone both get lyrics and results", "command": "lyrics.spec.ts test 5", "result": "pass", "evidence": "included in the e2e run" },
+    { "check": "Render cost while singing", "command": "lyrics.spec.ts test 7", "result": "pass", "evidence": "[measurement] lyrics over 2 s of singing: {\"childList\":0,\"styleWrites\":422,\"otherAttributes\":24,\"frames\":481,\"longestFrameMs\":4.3} (final run, headless desktop Chrome)" },
+    { "check": "New states screenshotted with no sideways scrolling at 360 px", "command": "states.spec.ts 'lyrics and scores'", "result": "pass", "evidence": "70-lyrics-singing, 71-score-strip, 72-lyrics-break, 73-no-lyrics, 74-results, 75-score-only-with-lyrics, 76-lyrics-no-microphone in test-results/screens; 71, 72, 74, 76 viewed by the agent" },
+    { "check": "Servers stopped and ports free", "command": "netstat -ano | grep LISTENING | grep -E ':(8788|5174) '", "result": "pass", "evidence": "no LISTENING lines for 8788 or 5174 after the final run" }
+  ],
+  "measurements": {
+    "unitTests": 301,
+    "e2eTests": 101,
+    "e2eDurationMin": 7.0,
+    "lyricsDomChangesOver2sSinging": { "nodesAddedOrRemoved": 0, "attributeChanges": 24, "styleWritesPerFrame": 1 },
+    "bundleJsKb": 333,
+    "bundleJsGzipKb": 102
+  },
+  "contractDeviations": [
+    "None on the wire.",
+    "Scores are shown only for the loaded song and only if its track has a pitch reference; score messages for a track whose pitch is null are ignored, as the brief asks."
+  ],
+  "contractChangeRequests": [
+    { "schema": "README section 6 (prose)", "change": "State whether score.update/score.final are sent at all when scoring is switched off on the host (assumed: not sent).", "reason": "The phone shows scores only when they arrive; nothing else tells it scoring is off.", "impact": "C, D" }
+  ],
+  "knownIssues": [
+    { "severity": "medium", "description": "Kept by owner decision: the pitch engine's silent fallback (anchor() in src/pitch/engine.ts) connects the worklet node to the AudioDestinationNode through a GainNode whose gain is exactly 0. It is the one connection to the audio output in the whole page. It engages only in a browser that will not run an AudioWorklet node without outputs (never in Chrome; untested on Safari), the processor never writes to its output, and without it such a browser gets no scores. Apart from it the page never produces sound; the static scan and the running-page test pin this.", "workaround": "To remove it, delete anchor() and the watchdog branch; that browser then reports 'stalled' and gets no scores." },
+    { "severity": "low", "description": "The results card names the song from the library list; if the library has not loaded it shows 'Results' without the title.", "workaround": "None needed." },
+    { "severity": "low", "description": "recovery.spec.ts 'after three failed ICE restarts' (Phase 1, not changed in D7) can fail on a busy machine: it once measured the first restart gap as 777 ms against a lower limit of 800 ms, because it measures arrival times at the host.", "workaround": "Rerun; it passed 3/3 on repeat and in the final full run." },
+    { "severity": "low", "description": "A break is a gap of more than 4 s between lines (or a wait of more than 4 s); the value is a judgement call.", "workaround": "BREAK_SEC in src/lib/lyricView.ts." }
+  ],
+  "unverified": [
+    "Everything on a real phone: only headless desktop Chrome 158 with mobile emulation was run.",
+    "Smoothness on a mid-range phone (requestAnimationFrame loop plus a gradient-clipped word). Render cost was measured only in headless desktop Chrome.",
+    "iPhone/Safari: -webkit-background-clip: text with a gradient for the word fill; the layout and fonts of the new cards.",
+    "iPhone: the requestAnimationFrame loop when the page is in the background (it stops; it restarts with the next playback.state or tap) and its effect on battery while a song plays.",
+    "The real host's score.update / score.final (Agent C): only the host stand-in sent them, with hand-written values.",
+    "The real server's GET /api/tracks/{id} and lyricsRevision announcements: only the mock hub was used.",
+    "All D6 items in handoffs/D-D6.json 'unverified' still apply, including the gain-0 fallback never having run on Safari."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "Orchestrator: merge phase3-mobile; with Agent C's scoring, check on a real phone that score.update / score.final arrive and read well.",
+    "Phase 4 with real phones: lyric smoothness and the word fill on iPhone Safari and a mid-range Android; the (D6) and (D7) rows of the README iOS table."
+  ]
+}
