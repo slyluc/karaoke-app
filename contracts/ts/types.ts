@@ -198,6 +198,10 @@ export interface JobRequest {
    */
   artist: string | null;
   options: JobOptions;
+  /**
+   * Lines with hand-set start times (v1.2.0). When given, they replace lyricsText and the words of each line are timed inside the window from its start to the next line's start
+   */
+  syncedLines: SyncedLine[] | null;
 }
 /**
  * This interface was referenced by `KaraokeContracts`'s JSON-Schema
@@ -223,6 +227,19 @@ export interface JobOptions {
   splitBacking: boolean;
   pitch: boolean;
   useLrclib: boolean;
+}
+/**
+ * A lyric line whose start was set by hand (tap-along in the editor).
+ *
+ * This interface was referenced by `KaraokeContracts`'s JSON-Schema
+ * via the `definition` "SyncedLine".
+ */
+export interface SyncedLine {
+  text: string;
+  /**
+   * Seconds from the start of the stems where the line begins
+   */
+  start: number;
 }
 /**
  * This interface was referenced by `KaraokeContracts`'s JSON-Schema
@@ -755,6 +772,10 @@ export interface QueueState {
 export interface RealignRequest {
   lyricsText: string;
   language: string | null;
+  /**
+   * Hand-set line starts (v1.2.0): keep each line where it starts and time only its words
+   */
+  syncedLines: SyncedLine[] | null;
 }
 /**
  * This interface was referenced by `KaraokeContracts`'s JSON-Schema

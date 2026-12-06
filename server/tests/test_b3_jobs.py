@@ -613,6 +613,29 @@ def test_realign_runs_only_the_lyrics_stages(make_server: Callable[..., Harness]
     assert server.local.post(f"/api/tracks/{DEMO_TRACK_ID}/realign", json={}).status_code == 422
 
 
+
+def test_realign_with_hand_set_line_starts(make_server: Callable[..., Harness]) -> None:
+    server = make_server()
+    server.install_track(DEMO_TRACK_ID)
+    server.start()
+    track_dir = server.config.library_dir / DEMO_TRACK_ID
+    synced = [{"text": "Testing one two three", "start": 4.0}, {"text": "Every word should light on time", "start": 8.5}]
+    body = {"lyricsText": "Testing one two three" + chr(10) + "Every word should light on time", "language": "en", "syncedLines": synced}
+    accepted = server.local.post(f"/api/tracks/{DEMO_TRACK_ID}/realign", json=body)
+    assert accepted.status_code == 202
+    job = m.CreateJobResponse.model_validate(accepted.json()).job
+    assert job is not None and [line.model_dump() for line in job.request.synced_lines or []] == synced
+    done = server.wait_for_job(job.id, {"completed", "failed"})
+    assert done["status"] == "completed", done["error"]
+    request = m.PipelineRequest.model_validate_json((track_dir / "request.json").read_text(encoding="utf-8"))
+    assert [(line.text, line.start) for line in request.job.synced_lines or []] == [(s["text"], s["start"]) for s in synced]
+
+    out_of_order = {**body, "syncedLines": list(reversed(synced))}
+    assert server.local.post(f"/api/tracks/{DEMO_TRACK_ID}/realign", json=out_of_order).status_code == 422
+    negative = {**body, "syncedLines": [{"text": "x", "start": -1}]}
+    assert server.local.post(f"/api/tracks/{DEMO_TRACK_ID}/realign", json=negative).status_code == 422
+
+
 def test_a_track_is_locked_while_a_job_works_on_it(make_server: Callable[..., Harness]) -> None:
     server = make_server()
     server.install_track(DEMO_TRACK_ID)

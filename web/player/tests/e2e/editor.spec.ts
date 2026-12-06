@@ -674,6 +674,25 @@ test.describe("lyric editor: the server side", () => {
     expect(saved.lyrics.lines[0].text).toBe("Checking one two three");
   });
 
+  test("time the words in each line keeps the tapped line starts and sends them with the text", async ({ page, backend }) => {
+    const before = await getTrack(backend, DEMO_TRACK);
+    await openPlayer(page);
+    await openEditor(page, DEMO_TRACK);
+
+    const request = page.waitForRequest((r) => r.url().endsWith(`/api/tracks/${DEMO_TRACK}/realign`) && r.method() === "POST");
+    await page.getByTestId("editor-time-words").click();
+    const body = (await request).postDataJSON() as { lyricsText: string; syncedLines: { text: string; start: number }[] };
+    const shift = before.lyrics.offsetMs / 1000;
+    // Every line, in order, with the start it has now (as heard: the song's offset added).
+    expect(body.syncedLines.map((l) => l.text)).toEqual(before.lyrics.lines.map((l) => l.text));
+    expect(body.syncedLines.map((l) => l.start)).toEqual(before.lyrics.lines.map((l) => Math.round((l.start + shift) * 1000) / 1000));
+    expect(body.lyricsText.split("\n")).toEqual(before.lyrics.lines.map((l) => l.text));
+
+    await expect(page.getByTestId("editor-realign")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByText("The words were timed inside your lines.")).toBeVisible();
+    await expect(editor(page)).toHaveAttribute("data-revision", String(before.lyrics.revision + 1));
+  });
+
   test("the automatic timing can be stopped, and a failure leaves the lyrics as they were", async ({ page, backend }) => {
     const before = await getTrack(backend, DEMO_TRACK);
     await openPlayer(page);

@@ -272,6 +272,7 @@ class JobRunner:
         request = JobRequest(
             source=source,
             lyrics_text=body.lyrics_text,
+            synced_lines=body.synced_lines,
             language=body.language or track.language,
             title=track.title,
             artist=track.artist,

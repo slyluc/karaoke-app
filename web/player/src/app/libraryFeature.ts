@@ -123,6 +123,7 @@ export class LibraryFeature {
       title: input.title.trim() || null,
       artist: input.artist.trim() || null,
       options: { splitBacking: true, pitch: true, useLrclib: input.useLrclib },
+      syncedLines: null,
     };
     const response = await api.createJob(request);
     if (response.job) {

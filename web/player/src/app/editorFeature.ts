@@ -9,7 +9,7 @@
  * file only decides when to call them. The working copy therefore always satisfies the
  * track rules, and what is sent to the server is repaired and checked once more anyway.
  */
-import type { Job, Track } from "@contracts";
+import type { Job, SyncedLine, Track } from "@contracts";
 import { ApiFailure } from "../api/rest";
 import {
   deleteLine,
@@ -80,6 +80,8 @@ export class EditorFeature {
   /** Bumped on open and close, so answers to old requests are dropped. */
   private session = 0;
   private realignJobId: string | null = null;
+  /** The running automatic timing keeps the lines' starts and times only their words. */
+  private realignKeptLines = false;
   private tapSession: TapSession | null = null;
   private tapSerial = 0;
   private loopTimer: ReturnType<typeof setInterval> | null = null;
@@ -736,8 +738,32 @@ export class EditorFeature {
 
   // ------------------------------------------------------------------ time it automatically
 
+  /**
+   * Keep every line where it starts now (for example after tapping along line by line) and let
+   * the app time only the words inside each line. Starts are sent as heard in the song, so the
+   * song's lyric offset is added, as for any automatic timing.
+   */
+  async timeWordsInLines(): Promise<void> {
+    const doc = this.history?.present;
+    if (!doc || this.locked) return;
+    const shift = doc.offsetMs / 1000;
+    let floor = 0;
+    const synced: SyncedLine[] = [];
+    for (const line of doc.lines) {
+      const text = line.text.trim();
+      if (text === "") continue;
+      floor = Math.max(floor, Math.round(Math.max(0, line.start + shift) * 1000) / 1000);
+      synced.push({ text, start: floor });
+    }
+    if (synced.length === 0) {
+      this.setView({ error: "There are no lines to time yet. Type or paste the lyrics first." });
+      return;
+    }
+    await this.realign(synced.map((line) => line.text).join("\n"), synced);
+  }
+
   /** Send the text (the working copy's, or `text` when given) to be timed against the song. */
-  async realign(text?: string): Promise<void> {
+  async realign(text?: string, syncedLines?: SyncedLine[]): Promise<void> {
     const view = this.view;
     const history = this.history;
     if (!view || !history || this.locked) return;
@@ -754,7 +780,8 @@ export class EditorFeature {
     this.realignJobId = null;
     this.setView({ realign: { jobId: null, label: "Asking the karaoke app", progress: 0, cancelling: false }, error: null });
     try {
-      const response = await this.core.api.realign(view.trackId, { lyricsText: lyrics, language: view.language });
+      this.realignKeptLines = !!syncedLines;
+      const response = await this.core.api.realign(view.trackId, { lyricsText: lyrics, language: view.language, syncedLines: syncedLines ?? null });
       if (session !== this.session) return;
       if (!response.job) throw new Error("no job");
       this.realignJobId = response.job.id;
@@ -828,7 +855,8 @@ export class EditorFeature {
       this.setView({ realign: null });
       this.adopt(track);
       this.select(this.history?.present.lines[0]?.id ?? null);
-      this.core.notify("success", "The lyrics were timed automatically. Have a listen.", { key: "realign-done", ttlMs: 4000 });
+      const done = this.realignKeptLines ? "The words were timed inside your lines. Have a listen." : "The lyrics were timed automatically. Have a listen.";
+      this.core.notify("success", done, { key: "realign-done", ttlMs: 4000 });
     } catch (error) {
       if (session !== this.session) return;
       this.setView({ realign: null, error: `The lyrics were timed, but the result couldn't be loaded. ${errorSentence(error)}` });

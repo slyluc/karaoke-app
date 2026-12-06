@@ -26,7 +26,8 @@
           "splitBacking": true,
           "pitch": true,
           "useLrclib": false
-        }
+        },
+        "syncedLines": null
       },
       "trackId": "trk_demo00000001",
       "error": null,

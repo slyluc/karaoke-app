@@ -930,6 +930,21 @@
         },
         "options": {
           "$ref": "#/$defs/JobOptions"
+        },
+        "syncedLines": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SyncedLine"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lines with hand-set start times (v1.2.0). When given, they replace lyricsText and the words of each line are timed inside the window from its start to the next line's start"
         }
       },
       "required": [
@@ -938,7 +953,8 @@
         "language",
         "title",
         "artist",
-        "options"
+        "options",
+        "syncedLines"
       ],
       "title": "JobRequest",
       "type": "object"
@@ -1769,11 +1785,27 @@
             }
           ],
           "default": null
+        },
+        "syncedLines": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SyncedLine"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hand-set line starts (v1.2.0): keep each line where it starts and time only its words"
         }
       },
       "required": [
         "lyricsText",
-        "language"
+        "language",
+        "syncedLines"
       ],
       "title": "RealignRequest",
       "type": "object"
@@ -2177,6 +2209,27 @@
         "backing"
       ],
       "title": "Stems",
+      "type": "object"
+    },
+    "SyncedLine": {
+      "additionalProperties": false,
+      "description": "A lyric line whose start was set by hand (tap-along in the editor).",
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "start": {
+          "description": "Seconds from the start of the stems where the line begins",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "start"
+      ],
+      "title": "SyncedLine",
       "type": "object"
     },
     "TimePing": {

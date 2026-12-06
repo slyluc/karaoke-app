@@ -13,7 +13,8 @@
       "splitBacking": true,
       "pitch": true,
       "useLrclib": false
-    }
+    },
+    "syncedLines": null
   },
   "uploadPath": null,
   "modelsDir": "C:/karaoke/data/models",

@@ -297,7 +297,7 @@ def create_app(*, step_sec: float = 0.25, join_url: str = "http://localhost:5174
         body: RealignRequest = _parse(RealignRequest, await request.json())
         job_request = JobRequest(
             source={"kind": "youtube", "url": track.source.url or "https://example.invalid/realign"},
-            lyrics_text=body.lyrics_text, language=body.language,
+            lyrics_text=body.lyrics_text, language=body.language, synced_lines=body.synced_lines,
         )
         pipeline_request = PipelineRequest(
             track_id=track_id, job=job_request, models_dir=str(state.data_dir / "models"),

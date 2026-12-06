@@ -13,7 +13,8 @@
       "splitBacking": true,
       "pitch": true,
       "useLrclib": false
-    }
+    },
+    "syncedLines": null
   },
   "uploadPath": "C:/karaoke/data/uploads/upl_demo00000001/demo_mix.flac",
   "modelsDir": "C:/karaoke/data/models",

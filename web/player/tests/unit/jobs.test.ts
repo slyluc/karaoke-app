@@ -18,6 +18,7 @@ function job(id: string, patch: Partial<Job> = {}): Job {
       title: null,
       artist: null,
       options: { splitBacking: true, pitch: true, useLrclib: false },
+      syncedLines: null,
     },
     trackId: null,
     error: null,

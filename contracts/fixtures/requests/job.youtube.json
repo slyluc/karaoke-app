@@ -11,5 +11,6 @@
     "splitBacking": true,
     "pitch": true,
     "useLrclib": false
-  }
+  },
+  "syncedLines": null
 }

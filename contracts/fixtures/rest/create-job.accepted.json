@@ -18,7 +18,8 @@
         "splitBacking": true,
         "pitch": true,
         "useLrclib": false
-      }
+      },
+      "syncedLines": null
     },
     "trackId": null,
     "error": null,

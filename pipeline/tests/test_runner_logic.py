@@ -327,3 +327,20 @@ def test_not_enough_disk_space(tmp_path: Path, fake_ml: FakeMl, demo_mix: Path, 
     code, events = run(tmp_path / "trk_test00000001", uploadPath=str(demo_mix))
     assert code == 1 and events[-1].code.value == "DISK_FULL" and events[-1].retryable
     assert "200 MB" in events[-1].message
+
+
+def test_realign_with_hand_set_line_starts_passes_them_to_the_lyrics_stage(tmp_path: Path, fake_ml: FakeMl, demo_mix: Path) -> None:
+    workdir = tmp_path / "trk_test00000002"
+    assert run(workdir, uploadPath=str(demo_mix), job={"lyricsText": "first line\nsecond line"})[0] == 0
+    fake_ml.calls.clear()
+    synced = [{"text": "first line", "start": 1.25}, {"text": "second line", "start": 4.5}]
+    job = {"lyricsText": "first line\nsecond line", "syncedLines": synced}
+    assert run(workdir, uploadPath=None, onlyStages=["lyrics", "finalize"], job=job)[0] == 0
+    (name, params), = fake_ml.calls
+    assert name == "lyrics" and params["syncedLines"] == synced
+
+    # Different taps are different work: the stage runs again rather than reusing the last result.
+    fake_ml.calls.clear()
+    moved = [{"text": "first line", "start": 1.5}, {"text": "second line", "start": 4.5}]
+    assert run(workdir, uploadPath=None, onlyStages=["lyrics", "finalize"], job={**job, "syncedLines": moved})[0] == 0
+    assert [c[0] for c in fake_ml.calls] == ["lyrics"]

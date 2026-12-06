@@ -163,6 +163,7 @@ export class Library {
       title: null,
       artist: null,
       options: { splitBacking: true, pitch: true, useLrclib: this.useLrclib },
+      syncedLines: null,
     };
     try {
       const response = await this.api.createJob(request);

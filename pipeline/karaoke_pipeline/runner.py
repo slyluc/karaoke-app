@@ -6,6 +6,7 @@ or out-of-memory failure in a stage cannot take the runner down.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import time
@@ -386,6 +387,9 @@ def stage_lyrics(ctx: Context) -> bool:
         "lrclib": bool(job.options.use_lrclib),
         "whisper": config.WHISPER_MODEL,
     }
+    synced = [{"text": line.text, "start": line.start} for line in job.synced_lines] if job.synced_lines else None
+    if synced:
+        inputs["synced"] = text_digest(json.dumps(synced, sort_keys=True))
     if job.options.use_lrclib:
         inputs["title"], inputs["artist"] = title, artist
     key = make_key("lyrics", inputs)
@@ -407,6 +411,7 @@ def stage_lyrics(ctx: Context) -> bool:
             "language": job.language,
             "lyricsText": job.lyrics_text,
             "useLrclib": bool(job.options.use_lrclib),
+            "syncedLines": synced,
             "title": title,
             "artist": artist,
             "durationSec": info.get("durationSec"),

@@ -9,7 +9,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import Field, TypeAdapter
+from pydantic import Field, TypeAdapter, model_validator
 
 from .base import Model
 
@@ -299,6 +299,23 @@ class JobOptions(Model):
     use_lrclib: bool = False
 
 
+class SyncedLine(Model):
+    """A lyric line whose start was set by hand (tap-along in the editor)."""
+
+    text: str = Field(min_length=1)
+    start: float = Field(ge=0, description="Seconds from the start of the stems where the line begins")
+
+
+def _check_synced(lines: list[SyncedLine] | None) -> None:
+    if lines is None:
+        return
+    if not lines:
+        raise ValueError("syncedLines must not be empty; leave it out instead")
+    for before, after in zip(lines, lines[1:]):
+        if after.start < before.start:
+            raise ValueError("syncedLines must be in order of their start times")
+
+
 class JobRequest(Model):
     """Body of ``POST /api/jobs``."""
 
@@ -308,6 +325,16 @@ class JobRequest(Model):
     title: str | None = Field(default=None, description="Overrides the detected title")
     artist: str | None = Field(default=None, description="Overrides the detected artist")
     options: JobOptions = Field(default_factory=JobOptions)
+    synced_lines: list[SyncedLine] | None = Field(
+        default=None,
+        description="Lines with hand-set start times (v1.2.0). When given, they replace lyricsText and the "
+        "words of each line are timed inside the window from its start to the next line's start",
+    )
+
+    @model_validator(mode="after")
+    def _synced_in_order(self) -> "JobRequest":
+        _check_synced(self.synced_lines)
+        return self
 
 
 class Job(Model):
@@ -436,6 +463,15 @@ class RealignRequest(Model):
 
     lyrics_text: str
     language: str | None = None
+    synced_lines: list[SyncedLine] | None = Field(
+        default=None,
+        description="Hand-set line starts (v1.2.0): keep each line where it starts and time only its words",
+    )
+
+    @model_validator(mode="after")
+    def _synced_in_order(self) -> "RealignRequest":
+        _check_synced(self.synced_lines)
+        return self
 
 
 class SessionInfo(Model):

@@ -221,6 +221,21 @@ function TimingTools({ audio, onPaste }: { audio: AudioState; onPaste: () => voi
                 <Icon name="tap" /> Start at line {Math.max(1, selectedIndex + 1)}
               </button>
             </div>
+            <p className="ed-tool__hint">
+              Tapped every line&rsquo;s start? Let the app time the words inside each line. The lines stay where you put them. Takes a minute or two.
+            </p>
+            <div className="ed-tool__row">
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => void editor.timeWordsInLines()}
+                disabled={locked || lines.length === 0}
+                title="Keep each line's start and time its words automatically"
+                data-testid="editor-time-words"
+              >
+                <Icon name="wand" /> Time the words in each line
+              </button>
+            </div>
           </>
         )}
       </div>

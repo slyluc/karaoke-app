@@ -311,3 +311,13 @@ No wire format changed. These are fixes to the helpers and answers to questions 
 | 8080 | Real server, plain HTTP: certificate setup page only |
 | 8787 / 8788 | Mock hub for the player agent / the mobile agent |
 | 5173 / 5174 | Vite dev server for the player / the mobile app |
+
+### v1.2.0 addition: hand-set line starts (`syncedLines`)
+
+`JobRequest` and `RealignRequest` take an optional `syncedLines: [{ text, start }]`
+(seconds in stem time, `start >= 0`, in non-decreasing order; anything else is 422).
+When present, the lyrics stage keeps every line at its given start and aligns only the
+words inside the window from that start to the next line's start (the same path as synced
+LRCLIB lines). `lyricsText` is still sent and should equal the lines joined with `\n`.
+The editor's "Time the words in each line" sends the working copy's line starts plus the
+track's `offsetMs`, i.e. as heard. Absent or `null` changes nothing.

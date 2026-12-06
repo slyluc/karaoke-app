@@ -141,6 +141,7 @@ describe("Api", () => {
       title: null,
       artist: null,
       options: { splitBacking: true, pitch: true, useLrclib: false },
+      syncedLines: null,
     });
     expect(result.existingTrackId).toBe("trk_demo00000001");
     expect(seen?.method).toBe("POST");

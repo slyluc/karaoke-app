@@ -8,7 +8,8 @@ Where the words come from:
 
 How they are timed (always one line at a time, see ``align.py``):
 
-* synced LRCLIB lines  -> each line's timestamp gives a padded window; words are aligned inside it
+* synced lines         -> (LRCLIB, or ``syncedLines`` tapped in the editor) each line's start gives a
+                          padded window up to the next line's start; words are aligned inside it
 * pasted / plain lines -> transcribe, match the transcript to the lines word by word to get
                           rough windows, align each line inside its window; lines without an
                           anchor are interpolated between their neighbours with low confidence,
@@ -23,6 +24,7 @@ Parameters (JSON)::
 
     { "stage": "lyrics", "attempt": 1, "input": "<lead vocal wav/flac>", "output": "<lyrics.json>",
       "modelsDir": "...", "language": "en" | null, "lyricsText": "..." | null, "useLrclib": false,
+      "syncedLines": [{"text": "...", "start": 12.3}, ...] | null   (hand-set starts; win over the rest),
       "title": "...", "artist": "...", "durationSec": 215.3,
       "whisperModel": "large-v3", "computeType": "int8", "batchSize": 2, "device": "cuda" | "cpu" }
 
@@ -405,7 +407,7 @@ def time_lines_globally(aligner: Any, line_texts: list[str], duration: float) ->
 
 
 def time_lines_from_lrc(aligner: Any, synced: list[tuple[float, str]], duration: float, io: StageIO, span: tuple[float, float]) -> list[dict[str, Any]]:
-    """Synced LRCLIB lines: the line timestamp gives the window."""
+    """Synced lines (LRCLIB, or starts tapped in the editor): the line timestamp gives the window."""
     lines: list[dict[str, Any]] = []
     cursor = 0.0
     total = max(1, len(synced))
@@ -566,7 +568,15 @@ def run(params: dict[str, Any], io: StageIO) -> dict[str, Any]:
     provided = parse_lyrics_text(params.get("lyricsText"))
     synced: list[tuple[float, str]] = []
     source = "provided" if provided else "transcribed"
-    if not provided and params.get("useLrclib"):
+    synced_mode = "lrclib-synced"
+    manual = params.get("syncedLines") or []
+    if manual:
+        # Line starts set by hand in the editor: keep every line where it was tapped, time its words.
+        synced = [(max(0.0, float(line["start"])), str(line["text"]).strip()) for line in manual]
+        synced = [(start, text) for start, text in synced if text and start < duration]
+        source, synced_mode, provided = "provided", "manual-starts", []
+        stats["manualLines"] = len(synced)
+    if not synced and not provided and params.get("useLrclib"):
         found = find_lyrics_online(params, io, duration)
         if found is not None:
             source = "lrclib"
@@ -651,7 +661,7 @@ def run(params: dict[str, Any], io: StageIO) -> dict[str, Any]:
     if synced:
         lines = time_lines_from_lrc(aligner, synced, duration, io, span)
         timings["align"] = round(time.perf_counter() - t0, 2)
-        return finish("aligned", "lrclib", lines, "lrclib-synced")
+        return finish("aligned", source, lines, synced_mode)
 
     transcript_words, breaks = time_transcript(aligner, segments, duration)
     stats["transcriptWords"] = len(transcript_words)
