@@ -154,7 +154,12 @@ slow (separation about 6 minutes per minute of song, the backing split about 10)
   `[Chorus]` are ignored. The song is transcribed, the transcript is matched to the
   pasted lines to find where each line is sung, and the pasted words are then timed
   inside that window. Lines that cannot be found are placed between their neighbours
-  with low confidence.
+  with low confidence, spread over the stretches where the lead vocal is sounding and
+  never faster than 6 words per second (fast rap). If a run of such lines cannot fit
+  before the next found line at that rate and that line is only weakly confirmed (short,
+  a poor timing score, or barely heard in the transcript), it is treated as not found
+  too and the run extends to the next well-confirmed line. The rules and constants are
+  in `stagekit/karaoke_stagekit/lyrics_gaps.py`.
 * **LRCLIB** (`options.useLrclib`, off by default): asks `lrclib.net` for the song by
   title, artist and duration under the client name `karaoke-app/0.1`. Nothing else is
   sent. Synced lyrics give the line times directly.
