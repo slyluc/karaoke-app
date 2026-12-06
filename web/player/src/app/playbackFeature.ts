@@ -18,6 +18,9 @@ export interface LoadRequest {
   requestedBy?: string | null;
 }
 
+/** What happened to the transport, for features that follow it (scoring). */
+export type TransportEvent = "load" | "play" | "pause" | "seek" | "stop" | "ended";
+
 const TICK_MS = 1000;
 /** A nudge is saved once the buttons have been left alone for this long. */
 const OFFSET_SAVE_DELAY_MS = 700;
@@ -42,6 +45,18 @@ export class PlaybackFeature {
   onSongEnded: (() => void) | null = null;
   /** Called when there is nothing loaded and someone pressed play. Return true if handled. */
   onPlayWithNothingLoaded: (() => boolean) | null = null;
+
+  private transportListeners = new Set<(event: TransportEvent) => void>();
+
+  /** Follow every change of the transport. Returns the function that stops following. */
+  onTransport(listener: (event: TransportEvent) => void): () => void {
+    this.transportListeners.add(listener);
+    return () => this.transportListeners.delete(listener);
+  }
+
+  private emit(event: TransportEvent): void {
+    for (const listener of this.transportListeners) listener(event);
+  }
 
   constructor(private readonly core: Core) {}
 
@@ -75,6 +90,7 @@ export class PlaybackFeature {
     this.playWhenLoaded = options.autoplay ?? false;
     this.setView({ ...idlePlayback(), trackId, status: "loading", requestedBy: options.requestedBy ?? null });
     this.publish();
+    this.emit("load");
 
     try {
       const track = await api.getTrack(trackId, abort.signal);
@@ -135,6 +151,7 @@ export class PlaybackFeature {
     this.setView({ status: "playing" });
     this.startTicker();
     this.publish();
+    this.emit("play");
   }
 
   pause(): void {
@@ -147,6 +164,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "paused" });
     this.publish();
+    this.emit("pause");
   }
 
   toggle(): void {
@@ -164,6 +182,7 @@ export class PlaybackFeature {
     engine.seek(positionSec);
     if (this.view.status === "ended") this.setView({ status: "paused" });
     this.publish();
+    this.emit("seek");
   }
 
   seekBy(deltaSec: number): void {
@@ -193,6 +212,7 @@ export class PlaybackFeature {
     if (this.view.status === "idle" && this.view.trackId === null) return;
     this.setView(idlePlayback());
     this.publish();
+    this.emit("stop");
   }
 
   /** End the current song where it stands (used by "next" when nothing is queued). */
@@ -204,6 +224,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "ended" });
     this.publish();
+    this.emit("ended");
   }
 
   // ------------------------------------------------------------------ lyric timing
@@ -344,6 +365,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "ended" satisfies PlaybackStatus });
     this.publish();
+    this.emit("ended");
     this.onSongEnded?.();
   }
 

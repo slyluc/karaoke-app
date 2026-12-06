@@ -13,6 +13,7 @@ import { MixerPanel } from "./mixer/MixerPanel";
 import { GuardStatus } from "./mixer/GuardStatus";
 import { VoicesSection } from "./mixer/VoicesSection";
 import { MicChips } from "./stage/MicChips";
+import { ResultsCard, ScoringSection } from "./stage/Scoring";
 import { OFFSET_STEP_MS } from "../lyrics/view";
 import { LyricStage } from "./stage/LyricStage";
 import { OffsetControl } from "./stage/OffsetControl";
@@ -124,6 +125,7 @@ function Shell() {
           corner={<MicChips />}
         >
           <LyricStage />
+          <ResultsCard />
           <UpNextCard />
         </StageView>
       ) : (
@@ -146,7 +148,12 @@ function Shell() {
           {trackId ? <NowPlayingBar onStage={() => setView("stage")} /> : null}
         </div>
       )}
-      <MixerPanel open={mixerOpen} onClose={() => setMixerOpen(false)} voices={<VoicesSection guard={<GuardStatus />} />} />
+      <MixerPanel open={mixerOpen} onClose={() => setMixerOpen(false)} voices={
+          <>
+            <VoicesSection guard={<GuardStatus />} />
+            <ScoringSection />
+          </>
+        } />
       <ConnectionBanner />
       <JoinOverlay open={joinOpen} onClose={() => setJoinOpen(false)} />
       <Toasts raised={!editing && (view === "stage" || trackId !== null)} />

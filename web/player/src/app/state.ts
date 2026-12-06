@@ -6,6 +6,7 @@ import type { HubStatus, LyricsStatus, MixerState, PlaybackStatus, QueueItem, Ro
 import { defaultMixer } from "../audio/mixerState";
 import type { EditorDoc } from "../editor/doc";
 import type { JobView } from "../library/jobs";
+import { initialScoring, type ScoringView } from "./scoreFeature";
 
 export type NoticeKind = "info" | "success" | "warn" | "error";
 
@@ -148,6 +149,8 @@ export interface AppState {
   sessionError: string | null;
   // --- lyric editor
   editor: EditorView | null;
+  // --- scoring
+  scoring: ScoringView;
   // --- messages
   notices: Notice[];
 }
@@ -176,6 +179,7 @@ export function initialState(): AppState {
     session: null,
     sessionError: null,
     editor: null,
+    scoring: initialScoring(),
     notices: [],
   };
 }

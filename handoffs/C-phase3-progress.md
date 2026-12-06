@@ -1,17 +1,17 @@
 # Agent C progress (Phase 3)
 
-Last updated: 2026-12-06 13:50 (resumed; C7 done, C8 in progress)
+Last updated: 2026-12-06 (C7 and C8 done and committed)
 
 Worktree: `.claude/worktrees/phase3-player`, branch `phase3-player`. All work happens here; the main checkout is never touched.
 
 ## Milestones
 - [x] C7 — lyric editor  (report `handoffs/C-C7.json`)
-- [ ] C8 — scoring on the host  <- IN PROGRESS
+- [x] C8 — scoring on the host  (report `handoffs/C-C8.json`)
 
 ## Current step
-C8. Written but not yet wired/tested: `src/scoring/score.ts`, `src/scoring/clock.ts`, `tests/unit/scoring.test.ts` (18 pass), `src/app/scoreFeature.ts`, `src/ui/stage/Scoring.tsx`, `src/styles/scoring.css`, `tests/e2e/scoring.spec.ts`, README scoring section. Tracked-file edits (transport hook in playbackFeature, delayUpNext in queueFeature) are in `git stash` "c8-wip-tracked" if not yet popped; wiring patches for state/controller/App/MicChips/main/fixtures/phone stand-in were prepared as scripts in the session scratchpad (re-derive from the design below if lost).
+Done. Both milestones complete. Final run on the final code: build ok, `npm test` 164 passed, `npx playwright test` 60 passed / 6 screenshot-only skipped (5.8 min), `npm run test:build` passed. Ports 8787/5173 free.
 
-C7 wrap-up evidence (2026-12-06): build ok, npm test 164 passed (incl. 18 new scoring tests), full e2e 57 passed / 6 skipped (4.8 min) with C8 tracked edits stashed, test:build passed after allowing the expected /api/tv 404 in build.spec.ts.
+C8 summary: `src/scoring/score.ts` + `clock.ts` (pure), `src/app/scoreFeature.ts`, transport hook `playback.onTransport()`, `queue.delayUpNext`, UI in `src/ui/stage/Scoring.tsx` (chip score, results card, no-pitch note, mixer section), `tests/unit/scoring.test.ts` (18), `tests/e2e/scoring.spec.ts` (3), phone stand-in `sing()`/`setSingMode()`/`stopSinging()`.
 
 ## Done so far in this milestone
 - Baseline before any change: `npm ci`, `npm test` (113 passed), `npm run build` (ok).

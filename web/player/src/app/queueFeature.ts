@@ -19,6 +19,11 @@ export class QueueFeature {
   private upNextTimer: ReturnType<typeof setTimeout> | null = null;
   /** While true (the lyric editor is open), a song that ends is not followed by the next one. */
   private held = false;
+  /**
+   * Asked when a song ends: how long to wait before announcing the next one. Scoring uses it
+   * to show the results card first.
+   */
+  delayUpNext: (() => number) | null = null;
 
   constructor(
     private readonly core: Core,
@@ -103,8 +108,23 @@ export class QueueFeature {
 
   /** The song on stage ended by itself: announce the next one and start it after a short pause. */
   private scheduleUpNext(): void {
+    if (!this.items[0] || this.held) return;
+    this.clearTimer();
+    const wait = this.delayUpNext?.() ?? 0;
+    if (wait <= 0) {
+      this.announceUpNext();
+      return;
+    }
+    this.upNextTimer = setTimeout(() => {
+      this.upNextTimer = null;
+      // Only if the finished song is still on stage (nobody played it again or moved on).
+      if (this.core.store.get().playback.status === "ended" && !this.held) this.announceUpNext();
+    }, wait);
+  }
+
+  private announceUpNext(): void {
     const first = this.items[0];
-    if (!first || this.held) return;
+    if (!first) return;
     this.clearTimer();
     this.core.store.set({
       upNext: { queueId: first.queueId, title: first.title, artist: first.artist, requestedBy: this.singerOf(first), startsAtMs: Date.now() + UP_NEXT_DELAY_MS },

@@ -7,10 +7,18 @@
  * Everything it sees is recorded on `window.__phone` so a test can assert on it.
  *
  * Query parameters: `name` (display name), `mic=0` (join as a remote only, no microphone).
+ *
+ * For scoring it can also sing: `sing(trackId, mode)` sends `pitch.frames` about five times a
+ * second, built from the track's `pitch.json` at the position it derives from `playback.state`
+ * (exactly as a phone that hears the song would), on the melody, a fourth off it, or silent.
  */
 import {
   HubClient,
   hubUrl,
+  livePosition,
+  type PitchData,
+  type ScoreFinal,
+  type ScoreUpdate,
   type MicLevel,
   type MixerState,
   type PhoneSendable,
@@ -22,6 +30,40 @@ import {
 } from "@contracts";
 
 const query = new URLSearchParams(location.search);
+
+export type SingMode = "reference" | "wrong" | "octaveDown" | "silent";
+const SING_HOP_MS = 20;
+const SING_EVERY_MS = 200;
+let singTimer: ReturnType<typeof setInterval> | null = null;
+let singMode: SingMode = "reference";
+let singRef: PitchData | null = null;
+let nextFrameMs = 0;
+
+function refAt(positionSec: number): number {
+  if (!singRef) return 0;
+  const k = Math.floor(positionSec / (singRef.hopMs / 1000));
+  return k >= 0 && k < singRef.f0.length ? singRef.f0[k] : 0;
+}
+
+/** Send the frames captured since the last batch. */
+function sendPitch(): void {
+  const now = hub.serverNow();
+  const state = phone.playbackStates.at(-1);
+  const f0: number[] = [];
+  const rms: number[] = [];
+  const start = nextFrameMs;
+  while (nextFrameMs + SING_HOP_MS <= now) {
+    const position = state && state.status === "playing" ? livePosition(state, nextFrameMs) : -1;
+    const ref = position >= 0 ? refAt(position) : 0;
+    const factor = singMode === "wrong" ? 2 ** (5 / 12) : singMode === "octaveDown" ? 0.5 : singMode === "silent" ? 0 : 1;
+    const hz = ref * factor;
+    f0.push(hz);
+    rms.push(hz > 0 ? 0.1 : 0.001);
+    nextFrameMs += SING_HOP_MS;
+  }
+  if (f0.length === 0) return;
+  if (hub.send("pitch.frames", { startServerMs: start, hopMs: SING_HOP_MS, f0, rms })) phone.pitchMessages += 1;
+}
 
 export interface PhoneHandle {
   clientId: string | null;
@@ -41,7 +83,15 @@ export interface PhoneHandle {
   hangups: Array<{ connId: number | null; reason: string; from: string }>;
   errors: WsError[];
   micSettings: MediaTrackSettings | null;
+  scoreUpdates: ScoreUpdate[];
+  scoreFinals: ScoreFinal[];
+  /** Number of `pitch.frames` messages sent. */
+  pitchMessages: number;
   serverNow(): number;
+  /** Start sending pitch for this track: on the melody, a fourth off it, an octave down, or silence. */
+  sing(trackId: string, mode: SingMode): Promise<void>;
+  setSingMode(mode: SingMode): void;
+  stopSinging(): void;
   send<K extends PhoneSendable>(type: K, payload: WsPayloads[K]): boolean;
   enableMic(): Promise<void>;
   /** Start a brand new connection (connId + 1). */
@@ -189,7 +239,24 @@ const phone: PhoneHandle = {
   hangups: [],
   errors: [],
   micSettings: null,
+  scoreUpdates: [],
+  scoreFinals: [],
+  pitchMessages: 0,
   serverNow: () => hub.serverNow(),
+  async sing(trackId, mode) {
+    singRef = (await (await fetch(`/media/${encodeURIComponent(trackId)}/pitch.json`)).json()) as PitchData;
+    singMode = mode;
+    if (singTimer) clearInterval(singTimer);
+    nextFrameMs = Math.floor(hub.serverNow());
+    singTimer = setInterval(sendPitch, SING_EVERY_MS);
+  },
+  setSingMode(mode) {
+    singMode = mode;
+  },
+  stopSinging() {
+    if (singTimer) clearInterval(singTimer);
+    singTimer = null;
+  },
   send: (type, payload) => hub.send(type, payload),
   async enableMic() {
     micWanted = true;
@@ -279,6 +346,8 @@ hub.on("mixer.state", (state) => phone.mixerStates.push(state));
 hub.on("playback.state", (state) => phone.playbackStates.push({ ...state, receivedAtServerMs: hub.serverNow() }));
 hub.on("queue.state", (state) => phone.queueStates.push(state));
 hub.on("error", (error) => phone.errors.push(error));
+hub.on("score.update", (update) => phone.scoreUpdates.push(update));
+hub.on("score.final", (final) => phone.scoreFinals.push(final));
 
 setInterval(() => {
   if (statusElement) {

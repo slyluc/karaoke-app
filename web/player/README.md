@@ -63,6 +63,7 @@ src/
   rtc/        SDP munging and connId bookkeeping (pure)
   lyrics/     what the karaoke screen shows at a given time (pure)
   editor/     the lyric editor's document and every operation on it (pure)
+  scoring/    scoring maths and the capture-time-to-song-position mapping (pure)
   library/    job-list bookkeeping (pure)
   api/        REST client
   lib/        store, formatting, plain-language wording, QR helper
@@ -77,7 +78,7 @@ tests/
 **One controller, React on the outside.** `app/controller.ts` owns the `HubClient`
 (role host), the `AudioEngine`, the `MicBus` and the feature modules (`libraryFeature`,
 `playbackFeature`, `mixerFeature`, `micFeature`, `guardFeature`, `queueFeature`,
-`remoteFeature`, `editorFeature`). They write to one small store (`lib/store.ts`); components read slices of
+`remoteFeature`, `editorFeature`, `scoreFeature`). They write to one small store (`lib/store.ts`); components read slices of
 it with `useApp(selector)`. Values that change every frame (song position, level meters)
 never go through the store: components read them from the engine inside
 `requestAnimationFrame` and write a CSS variable.
@@ -89,8 +90,8 @@ second while playing, and `mixer.state` on every change.
 
 **Pure logic is separate and unit-tested**: `audio/transport.ts`, `audio/mixerState.ts`,
 `audio/howl.ts`, `audio/guardPolicy.ts`, `audio/fft.ts`, `lyrics/view.ts`, `rtc/sdp.ts`,
-`rtc/connBook.ts`, `library/jobs.ts`, `editor/doc.ts`, `editor/history.ts`, and the noise
-gate's `GateCore`.
+`rtc/connBook.ts`, `library/jobs.ts`, `editor/doc.ts`, `editor/history.ts`, `scoring/score.ts`,
+`scoring/clock.ts`, and the noise gate's `GateCore`.
 
 ## The audio engine
 
@@ -238,6 +239,44 @@ and a `422`, are said in plain words. Leaving with unsaved changes asks (*Save a
 word nudge, `null` for a word whose time was shared out inside a line a person placed, `0` for
 a line that was pasted or added and has not been timed yet (shown as "not timed").
 
+## Scoring
+
+Phones detect pitch themselves and send `pitch.frames` (contracts section 6); the host turns them
+into scores. `app/scoreFeature.ts` follows the song, `scoring/score.ts` does the maths.
+
+- **Reference.** When a song goes on stage its `pitch.json` (`track.pitch.path`, own `hopMs`) is
+  fetched. A song without `pitch` is not scored; with phones in the room the stage says
+  "No scores for this song".
+- **Mapping frames to the song.** Every stretch of uninterrupted playing is a *segment*, opened on
+  play (or a seek while playing) with the engine's published point and closed on pause, seek, stop
+  or the end (`scoring/clock.ts`). A frame captured at `startServerMs + i * hopMs` is placed with
+  the segment it falls in, at the heard position, minus the *voice delay* setting. Frames captured
+  while the song was not playing, or before the position it was started from, are dropped;
+  frames still on their way after a pause land where they were sung.
+- **Each singer** is written onto a 10 ms grid of song positions; "no data" is kept apart from
+  "silent". Playing from a position again forgets that singer's data from there on, so a line sung
+  again replaces its earlier result.
+- **A line** is scored 0.6 s after it ends (frames still in flight), where the reference is voiced
+  inside the line's window (the lyric offset applied) *and* the singer sent data: a singer who
+  joins mid-song or mid-line is scored from where they joined, and a line with no data from them is
+  skipped. A frame is a hit when its pitch is within the tolerance of the reference in any octave
+  (default one semitone, a setting). Unvoiced frames and frames under about -50 dBFS are misses. A
+  constant lag from -150 to +150 ms (25 ms steps) is tried per line and the best kept, so capture
+  delay does not punish anyone. `linePct` = hits / scorable, `points` = round(linePct x 1000),
+  `total` = sum of each line's latest points, `streak` = lines in a row at 60 % or better.
+- **Publishing.** `score.update` per singer at the end of each line; `score.final` 0.7 s after the
+  song ends, ranked by total (equal totals share a rank), with `accuracyPct` = all hits / all
+  scorable frames. Names come from `room.state`.
+- **On the stage.** The running total sits in each singer's chip (score-only phones get a chip of
+  their own); it changes once per line. When the song ends a results card shows; if a song is
+  queued, "up next" is announced about 8 seconds later instead of straight away.
+- **Settings** (mixer sheet, "Scores", kept in this browser's `localStorage`): on/off, how close
+  counts as right (half a semitone to two), voice delay (-500..+500 ms). Off means nothing is
+  scored, shown or published.
+- **Cost.** No audio-thread work: a few hundred numbers a second handled from the `pitch.frames`
+  message, a 200 ms timer that checks for finished lines, and one store write per line.
+- While the lyric editor is open nothing is scored, and lines that went by meanwhile are skipped.
+
 ## Keys
 
 `Space` play / pause · `←` `→` 5 s back / forward · `N` next song · `[` `]` lyrics earlier /
@@ -248,8 +287,8 @@ it · `←` `→` nudge (`Shift`: a little) · `Ctrl+←` `Ctrl+→` pick a word
 `E` edit the words · `T` / `W` tap along by line / by word · `U` next line to check ·
 `Delete` delete the line · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Esc` leave.
 
-## Left for a later phase
+## Not verified
 
-Scoring (`pitch.frames` in, `score.update` / `score.final` out) and the lyric editor are not
-built. The places they would attach to exist: `playbackFeature` knows the heard position for
-any server time, `micFeature` owns the per-phone state, and the stage has a free corner.
+Scoring has only been exercised with the phone stand-in, which sends the reference melody back
+(`tests/phone-standin/main.ts`, `sing()`); nothing has been measured with real voices and a real
+phone's pitch detector. The tolerance, the quiet threshold and the lag window are first guesses.

@@ -1,0 +1,74 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C8",
+  "status": "complete",
+  "contractsVersion": "1.1.0",
+  "summary": "The host scores singers from the phones' pitch.frames. It loads the song's pitch.json, maps each frame to a song position using the playback clock (one segment for each stretch of playing; frames sent while paused, while seeking or before the start position are dropped; a voice-delay setting is subtracted), and compares only voiced reference frames inside lyric lines. The comparison ignores octaves, uses a tolerance setting (default 1 semitone) and searches lags of +-150 ms. It publishes score.update per singer at the end of each line and score.final with ranks 0.7 s after the song ends. The stage shows a live score in each singer's chip (score-only phones get their own chip), a results card before the 'up next' announcement, and 'No scores for this song' when the track has no pitch. Scoring can be switched off in the mixer sheet; when it is off, nothing is published.",
+  "deliverables": [
+    { "path": "web/player/src/scoring/score.ts", "description": "Pure maths: octave-agnostic distance, 10 ms singer grid, per-line scoring with lag search, ScoreSession (totals, streaks, re-sung lines replace, competition ranking, accuracy)" },
+    { "path": "web/player/src/scoring/clock.ts", "description": "Pure: capture time -> song position through playback segments; settings load/save (localStorage, validated)" },
+    { "path": "web/player/src/app/scoreFeature.ts", "description": "Follows the song: reference fetch, transport segments, frame intake, line finalisation (0.6 s after line end, 200 ms timer), score.update / score.final, editor-open handling, settings" },
+    { "path": "web/player/src/app/playbackFeature.ts", "description": "onTransport() hook: load / play / pause / seek / stop / ended" },
+    { "path": "web/player/src/app/queueFeature.ts", "description": "delayUpNext hook: the results card is shown alone for about 8 s before 'up next'" },
+    { "path": "web/player/src/ui/stage/Scoring.tsx", "description": "ScoreBadge, ScoreOnlyChips, NoScoringNote, ResultsCard, ScoringSection (mixer sheet)" },
+    { "path": "web/player/src/ui/stage/MicChips.tsx", "description": "Chips show the running score; shown for score-only phones too" },
+    { "path": "web/player/src/styles/scoring.css", "description": "Score badge and results card styles" },
+    { "path": "web/player/tests/unit/scoring.test.ts", "description": "18 Vitest tests: perfect, octave down/up, semitone off, two semitones/fourth off, tolerance setting, 100 ms late (lag found = 100), 400 ms late, silent, quiet, no data skipped, mid-line join, totals/streak/re-sung, ranks with ties, frame mapping, settings" },
+    { "path": "web/player/tests/e2e/scoring.spec.ts", "description": "3 Playwright tests: high score on the melody, low on a wrong melody, score.final with rank and the results card before up next; scoring off publishes nothing; song without pitch says so" },
+    { "path": "web/player/tests/phone-standin/main.ts", "description": "sing(trackId, mode) sends pitch.frames built from the fixture pitch.json at the position derived from playback.state; records score.update / score.final" },
+    { "path": "web/player/README.md", "description": "Section 'Scoring'; 'Not verified' replaces 'Left for a later phase'" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "scoring (dev)", "invoke": "npm run mock, npm run dev, open the player and http://127.0.0.1:5173/tests/phone-standin/index.html?name=Ada&mic=0, then in that tab: __phone.sing('trk_demo00000001','reference')", "description": "See live scores and the results card with the stand-in phone" },
+    { "kind": "cli", "name": "all checks", "invoke": "cd web/player && npm run build && npm test && npm run test:e2e && npm run test:build", "description": "Everything" }
+  ],
+  "exposed": {
+    "http": [{ "method": "GET", "path": "/media/{trackId}/{pitch.path}", "response": "PitchData" }],
+    "wsEmits": ["score.update", "score.final"],
+    "wsConsumes": ["pitch.frames"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["no new packages"],
+    "system": ["Desktop Chrome for the host page", "Node 22 + npm", "uv for the mock hub"],
+    "modules": ["contracts>=1.1.0"],
+    "env": []
+  },
+  "verification": [
+    { "check": "npm run build on the final code", "command": "npm run build", "result": "pass", "evidence": "dist/assets/index-Cw6kQp07.js 419.39 kB │ gzip: 128.27 kB ✓ built in 2.45s" },
+    { "check": "npm test on the final code", "command": "npm test", "result": "pass", "evidence": "Test Files  10 passed (10)  Tests  164 passed (164)" },
+    { "check": "Scoring maths with synthetic frames (perfect, octave down, semitone off, 100 ms late, silent)", "command": "npx vitest run tests/unit/scoring.test.ts", "result": "pass", "evidence": "Test Files  1 passed (1)  Tests  18 passed (18)" },
+    { "check": "Whole Playwright suite on the final code", "command": "npx playwright test", "result": "pass", "evidence": "6 skipped  60 passed (5.8m)  (6 skipped = screenshot-only tests)" },
+    { "check": "Phone stand-in sending the fixture's melody gets a high score.update, a wrong contour a low one, score.final with rank at the end, results card before up next", "command": "npx playwright test scoring", "result": "pass", "evidence": "MEASURE scoring l3=0.991 l4=0 l7=0.976 accuracy=0.668 total=1967; ok 58 ... score.final ranks at the end (23.3s)" },
+    { "check": "Scoring off publishes nothing", "command": "npx playwright test scoring", "result": "pass", "evidence": "ok 59 tests\\e2e\\scoring.spec.ts:86:3 › scoring › with scoring switched off nothing is scored or published (7.9s)" },
+    { "check": "Song without pitch said plainly", "command": "npx playwright test scoring", "result": "pass", "evidence": "ok 60 tests\\e2e\\scoring.spec.ts:114:3 › scoring › a song without a melody says plainly that it is not scored (3.7s)" },
+    { "check": "Smoke test of the production build", "command": "npm run test:build", "result": "pass", "evidence": "ok 1 tests\\e2e\\build.spec.ts:7:1 › the built app loads, plays the demo song and has its noise gate (3.9s)  1 passed (14.1s)" },
+    { "check": "Servers stopped", "command": "netstat -ano | grep LISTENING | grep -E ':(8787|5173) '", "result": "pass", "evidence": "no output" }
+  ],
+  "measurements": {
+    "linePctOnReference": [0.973, 0.991, 0.969, 0.976],
+    "linePctOnFourthOff": [0, 0],
+    "finalAccuracyTwoGoodOneBadLine": [0.659, 0.668],
+    "tests": { "unit": 164, "e2e": 60, "e2eSkippedScreenshotOnly": 6, "buildSmoke": 1 },
+    "wholeE2eSuiteMinutes": 5.8,
+    "bundle": { "jsKb": 419.4, "jsGzipKb": 128.3 }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [
+    { "schema": "PitchFrames (README section 6)", "change": "State whether startServerMs is already corrected for the phone's input latency and the expected rms scale (linear 0..1 RMS?).", "reason": "The host's latency setting defaults to 0 and treats rms < 0.003 (about -50 dBFS) as silence; both assume startServerMs is the moment the sound reached the microphone and rms is linear full-scale.", "impact": "D (phone pitch detector), C. Low priority." }
+  ],
+  "knownIssues": [
+    { "severity": "low", "description": "If a song ends after someone sent frames but no line could be scored, 'up next' still waits for the results delay (about 8.7 s) with no card shown.", "workaround": "Press Next / Start now." },
+    { "severity": "low", "description": "On melodies that move in whole tones, singing two semitones off still gets about 10-20 % of frames, because the lag search lines some notes up with their neighbours.", "workaround": "Expected with a +-150 ms lag window; narrow LAG settings in score.ts if it matters." }
+  ],
+  "unverified": [
+    "Real voices and a real phone pitch detector (only the stand-in that sends back the reference melody was used).",
+    "The default tolerance, quiet threshold, voice-delay default (0 ms) and lag window against real singing.",
+    "Scoring against the real server's hub (only the mock hub was used); more than one phone singing at once in e2e (multiple singers and tied ranks are covered by unit tests only).",
+    "Cost on a slow TV browser (no profiling was done; work is per message and per 200 ms, never on the audio thread)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["Tune tolerance/threshold/lag with real phones in Phase 2-style listening tests", "Show score.update on the phone app (Agent D)"]
+}

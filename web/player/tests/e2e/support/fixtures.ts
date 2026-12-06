@@ -122,6 +122,7 @@ export async function resetHost(page: Page): Promise<void> {
       controller.guard.reset();
       controller.mixer.resetToDefaults();
       controller.mixer.publish();
+      controller.scoring.setSettings({ enabled: true, toleranceSemitones: 1, latencyMs: 0 });
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
   } catch {
