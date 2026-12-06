@@ -4,7 +4,7 @@
  * the phone instead of the TV can sing from this.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { livePosition, type Line, type PlaybackState, type ScoreFinal, type Track } from "@contracts";
+import { livePosition, type Line, type PlaybackState, type ScoreFinal } from "@contracts";
 import { formatPoints, lineWord, ordinal, type MyScore } from "../hub/scores";
 import { lyricKey, lyricView, type LyricView } from "../lib/lyricView";
 import { useStore } from "../lib/store";

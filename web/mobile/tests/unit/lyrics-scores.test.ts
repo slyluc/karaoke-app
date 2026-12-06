@@ -44,7 +44,9 @@ describe("lyricView", () => {
   it("calls a long gap a break and counts it down", () => {
     const view = lyricView(LINES, 16); // instrumental break until 22.0
     expect(view).toMatchObject({ phase: "break", lineIndex: 4, nextIndex: 5, countdown: 6 });
-    expect(lyricView(LINES, 22 - BREAK_SEC + 0.1).phase).toBe("waiting");
+    // The countdown keeps going to the end of the break, rather than stopping at BREAK_SEC.
+    expect(lyricView(LINES, 22 - BREAK_SEC + 0.1)).toMatchObject({ phase: "break", countdown: BREAK_SEC });
+    expect(lyricView(LINES, 21.2)).toMatchObject({ phase: "break", lineIndex: 4, countdown: 1 });
   });
 
   it("is done after the last line, and has nothing underneath the last line", () => {

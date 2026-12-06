@@ -5,7 +5,7 @@
 import { hubUrl } from "@contracts";
 import { Library } from "./hub/library";
 import { NowPlaying } from "./hub/nowPlaying";
-import { Scores } from "./hub/scores";
+import { formatPoints, ordinal, Scores } from "./hub/scores";
 import { Session } from "./hub/session";
 import { Api } from "./lib/api";
 import { parseDebug, type DebugOptions } from "./lib/debug";
@@ -120,6 +120,22 @@ export function createApp(): App {
     onUpdate: (handler) => session.on("score.update", handler),
     onFinal: (handler) => session.on("score.final", handler),
   });
+  const tab = createStore<Tab>("mic");
+  // The results card is on the microphone tab; a singer looking at another tab gets a nudge.
+  session.on("score.final", (final) => {
+    if (tab.get() === "mic") return;
+    const shown = nowPlaying.state.get().track;
+    if (shown !== null && shown.id === final.trackId && shown.pitch === null) return;
+    const myId = session.me.get()?.clientId ?? null;
+    const mine = final.results.find((row) => row.clientId === myId);
+    if (!mine) return;
+    session.toast(
+      final.results.length === 1
+        ? `Song over: ${formatPoints(mine.total)} points. Results on the Mic tab.`
+        : `Song over: you came ${ordinal(mine.rank)}. Results on the Mic tab.`,
+      "good",
+    );
+  });
 
   const prefs = createStore<Prefs>(loadPrefs(storage));
   mic.setHoldToTalk(prefs.get().holdToTalk);
@@ -171,7 +187,7 @@ export function createApp(): App {
     scores,
     wakeLock,
     prefs,
-    tab: createStore<Tab>("mic"),
+    tab,
     rememberedName: loadName(storage),
     join(name) {
       const clean = saveName(storage, name);

@@ -5,7 +5,10 @@
  */
 import { locateLyric, type Line } from "@contracts";
 
-/** A wait for the next line longer than this is shown as a break, with a countdown. */
+/**
+ * A gap between lines longer than this is shown as a break, with a countdown that runs until
+ * the next line starts. (So is any wait longer than this, e.g. a long intro or a large offset.)
+ */
 export const BREAK_SEC = 4;
 
 export interface LyricView {
@@ -44,8 +47,10 @@ export function lyricView(lines: readonly Line[], tSec: number): LyricView {
     return { phase: "done", lineIndex: -1, nextIndex: -1, wordsDone: 0, wordIndex: -1, wordProgress: 0, countdown: 0 };
   }
   const following = at.nextLineIndex + 1 < lines.length ? at.nextLineIndex + 1 : -1;
+  const previousEnd = at.nextLineIndex > 0 ? lines[at.nextLineIndex - 1].end : 0;
+  const longGap = lines[at.nextLineIndex].start - previousEnd > BREAK_SEC;
   return {
-    phase: at.untilNextSec > BREAK_SEC ? "break" : "waiting",
+    phase: longGap || at.untilNextSec > BREAK_SEC ? "break" : "waiting",
     lineIndex: at.nextLineIndex,
     nextIndex: following,
     wordsDone: 0,

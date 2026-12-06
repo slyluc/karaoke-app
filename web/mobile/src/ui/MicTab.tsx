@@ -13,15 +13,19 @@ import { useApp } from "./context";
 import { Switch, useTick } from "./controls";
 import { HandIcon, MicIcon, MicOffIcon, WarningIcon } from "./icons";
 import { PanicButton } from "./RemoteTab";
+import { SongPanel, useHasSong } from "./SongPanel";
 
 export function MicTab() {
   const app = useApp();
   const machine = useStore(app.mic.state);
   const view = micView(machine);
   const blocker = app.support.blocker;
+  const hasSong = useHasSong();
 
   return (
-    <div className="mic">
+    <div className="mic" data-song={hasSong || undefined}>
+      {/* First, and above the blocker cards: a phone without a microphone still gets the lyrics. */}
+      <SongPanel />
       {blocker ? (
         <BlockedCard blocker={blocker} />
       ) : (
