@@ -90,6 +90,8 @@ State at the pause (all three confirmed, trees clean):
 - `phase3-mobile` @ `4384cc3`: D6 done (`be2b4b9`, report written; 281 unit, 88 e2e). D7 half-written and **never compiled**: first step is `npm run typecheck && npm test` in `web/mobile`. Owner decision pending: keep or drop the silent gain-0 fallback that connects the pitch worklet to the output.
 - `pipeline-rap` @ `ec3f4d1`: fix done (6 words/s cap, weak-anchor pruning, voiced-time spreading). On the real song the rap now spans 169–214 s at 3.1–5.8 words/s instead of 19–22. Left: full non-GPU suite on the final commit, one re-align + validate with the final code, then merge and re-align the owner's song.
 
+- 2026-12-06 ~13:45: **resumed at the owner's request, on Opus 5.5 only** (owner: "don't use Fable anymore, at max use Opus 5.5"). Orchestrator session switched to Opus 5.5; three fresh agents started with `model: opus` in the same worktrees, each reading its progress file first. Commit trailer is now `Co-Authored-By: Claude Opus 5.5`. Resume check re-created (`17,47 * * * *`, session-only). Decision taken on the owner's open question, as the default: keep the silent gain-0 pitch fallback on the phone, documented.
+
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
 Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).
