@@ -2,7 +2,7 @@
  * REST calls to the karaoke server. Always same-origin relative URLs; the room token goes
  * in the `X-Karaoke-Token` header.
  */
-import type { ApiError, CreateJobResponse, ErrorCode, JobList, JobRequest, Settings, TrackList } from "@contracts";
+import type { ApiError, CreateJobResponse, ErrorCode, JobList, JobRequest, Settings, Track, TrackList } from "@contracts";
 
 export class ApiFailure extends Error {
   /** HTTP status, or 0 when the request never got an answer. */
@@ -74,6 +74,11 @@ export class Api {
 
   async listTracks(): Promise<TrackList> {
     return (await this.request<TrackList>("GET", "/api/tracks")).data;
+  }
+
+  /** One track with its lyrics. */
+  async getTrack(trackId: string): Promise<Track> {
+    return (await this.request<Track>("GET", `/api/tracks/${encodeURIComponent(trackId)}`)).data;
   }
 
   async listJobs(): Promise<JobList> {

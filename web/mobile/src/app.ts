@@ -4,6 +4,8 @@
  */
 import { hubUrl } from "@contracts";
 import { Library } from "./hub/library";
+import { NowPlaying } from "./hub/nowPlaying";
+import { Scores } from "./hub/scores";
 import { Session } from "./hub/session";
 import { Api } from "./lib/api";
 import { parseDebug, type DebugOptions } from "./lib/debug";
@@ -38,6 +40,10 @@ export interface App {
   pitch: PitchEngine;
   pitchSender: PitchSender;
   library: Library;
+  /** The song the host has loaded, with its lyrics. */
+  nowPlaying: NowPlaying;
+  /** This singer's score and the results of the last song. */
+  scores: Scores;
   wakeLock: Store<WakeLockStatus>;
   prefs: Store<Prefs>;
   tab: Store<Tab>;
@@ -102,6 +108,18 @@ export function createApp(): App {
   for (const type of ["click", "touchend", "keydown"]) document.addEventListener(type, unlockPitch, true);
 
   const library = new Library(session, api);
+  const nowPlaying = new NowPlaying({
+    playback: session.playback,
+    getTrack: (trackId) => api.getTrack(trackId),
+    onTracksChanged: (handler) => session.on("tracks.changed", handler),
+    onOpen: (handler) => session.onOpen(() => handler()),
+  });
+  const scores = new Scores({
+    playback: session.playback,
+    myId: () => session.me.get()?.clientId ?? null,
+    onUpdate: (handler) => session.on("score.update", handler),
+    onFinal: (handler) => session.on("score.final", handler),
+  });
 
   const prefs = createStore<Prefs>(loadPrefs(storage));
   mic.setHoldToTalk(prefs.get().holdToTalk);
@@ -149,6 +167,8 @@ export function createApp(): App {
     pitch,
     pitchSender,
     library,
+    nowPlaying,
+    scores,
     wakeLock,
     prefs,
     tab: createStore<Tab>("mic"),
