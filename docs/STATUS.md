@@ -96,6 +96,8 @@ State at the pause (all three confirmed, trees clean):
 
 - 2026-12-06: `phase3-player` merged into `main` (`54a697b`): lyric editor (C7) and scoring (C8). Orchestrator re-ran 164 unit tests and the build on main; `web/player/dist` rebuilt. Open: contract request to state whether `pitch.frames.startServerMs` includes mic delay and what scale `rms` uses (decide when merging `phase3-mobile`). Waiting for `phase3-mobile`, then `tests/integration` on the merged build.
 
+- 2026-12-06: `phase3-mobile` merged into `main` (`78f5178`): pitch detection and score-only fallback (D6), lyrics and scores on the phone (D7). Orchestrator re-ran 301 phone unit tests and the build; `web/mobile/dist` rebuilt. `tests/integration` on the fully merged build: **9 passed**, including a new check that the real phone's pitch frames reach the real host's scoring and the phone shows lyrics and its score. Scoring contract clarifications added to `contracts/README.md` section 8. **Phase 3 is complete.** All three worktree branches are merged; the worktrees can be removed.
+
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
 Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).

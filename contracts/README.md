@@ -295,6 +295,12 @@ No wire format changed. These are fixes to the helpers and answers to questions 
 - Phone-side behaviour that goes beyond section 5 and is accepted: `connId` keeps increasing across page reloads (remembered per `clientId`); a fresh offer that has not connected after 12 s counts as failed; failed fresh attempts are spaced 0 / 2 / 4 / 8 / 15 s; a hangup and the `room.state` that follows it are merged into one new offer.
 - Host behaviour at the edges: `play` with no track loaded starts the first song in the queue, if there is one. `next` with an empty queue ends the current song (`status: "ended"`). The host publishes `playback.state` after every command, changed or not.
 
+**Scoring clarifications (from the Phase 3 agents; no wire change)**
+
+- `pitch.frames.startServerMs` is the moment the first frame's sound reached the phone's microphone, in server time: the phone has already subtracted its own capture delay (the track's reported `latency`, or an estimate) and its processing delay. The host's voice-delay setting is extra compensation on top, for what the phone cannot measure.
+- `pitch.frames.rms` is linear amplitude of the frame, 0..1 full scale (not dB), rounded to four decimals.
+- When scoring is switched off on the host, the host sends no `score.update` and no `score.final` at all. A phone shows nothing about scores until the first `score.update` of a song.
+
 **v1.1.0** (one type relaxed, older messages stay valid): the three `MicConstraints` fields may be `null`, meaning the browser did not report that setting. A phone must send `null` rather than guess.
 
 ## 9. Development ports

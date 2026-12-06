@@ -143,3 +143,17 @@ test("a reloaded karaoke screen comes back and the phone reconnects its micropho
   await phone.getByTestId("nav-mic").click();
   await expect(phone.getByTestId("mic-disc")).toHaveAttribute("data-mic", "live", { timeout: 30_000 });
 });
+
+test("phone pitch reaches the real host's scoring, and the phone shows lyrics and its score", async () => {
+  // Play from the start so whole lines are sung with the phone's (fake, beeping) microphone on.
+  await host.getByTestId("restart").click();
+  await expect(host.getByTestId("play-pause")).toHaveAttribute("data-status", "playing", { timeout: 15_000 });
+
+  // The phone follows the song with its own lyric view.
+  await expect(phone.getByTestId("lyric-line").first()).toContainText("Testing one two three", { timeout: 20_000 });
+
+  // At the end of a line the host scores the phone's pitch frames and the phone shows the result.
+  // The fake microphone beeps rather than sings, so only the arrival of a score is checked, not its size.
+  await expect(phone.getByTestId("score-strip")).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByTestId("score-badge").first()).toBeVisible();
+});
