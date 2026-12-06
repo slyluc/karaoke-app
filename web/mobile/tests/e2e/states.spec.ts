@@ -382,6 +382,87 @@ test.describe("pitch and the score-only fallback", () => {
   });
 });
 
+async function hostSend(host: Page, type: string, payload: Record<string, unknown>): Promise<void> {
+  expect(await host.evaluate(([t, p]) => window.host.send(t as string, p as Record<string, unknown>, null), [type, payload] as const)).toBe(true);
+}
+
+test.describe("lyrics and scores", () => {
+  test("lyrics while singing, with the score strip", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam");
+    const id = await clientId(page);
+    await micOn(page);
+    await host.evaluate((trackId) => void window.host.publishPlayback({ trackId, status: "paused", positionSec: 8.6 }), DEMO_TRACK);
+    await expect(page.getByTestId("lyric-word-now")).toHaveText("on");
+    await shot(page, "70-lyrics-singing");
+    await hostSend(host, "score.update", { trackId: DEMO_TRACK, clientId: id, lineId: "l2", linePct: 0.82, points: 820, total: 1750, streak: 3 });
+    await expect(page.getByTestId("score-streak")).toHaveText("3 in a row");
+    await shot(page, "71-score-strip");
+    await phoneContext.close();
+  });
+
+  test("lyrics during an instrumental break", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam");
+    await micOn(page);
+    await host.evaluate((trackId) => void window.host.publishPlayback({ trackId, status: "paused", positionSec: 16.2 }), DEMO_TRACK);
+    await expect(page.getByTestId("lyrics")).toHaveAttribute("data-phase", "break");
+    await shot(page, "72-lyrics-break");
+    await phoneContext.close();
+  });
+
+  test("a song without lyrics", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam");
+    await micOn(page);
+    await hostPlays(host, DEMO_TRACK_2, 1);
+    await expect(page.getByTestId("song")).toHaveAttribute("data-lyrics", "none");
+    await shot(page, "73-no-lyrics");
+    await phoneContext.close();
+  });
+
+  test("the results card", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam");
+    const id = await clientId(page);
+    await micOn(page);
+    await host.evaluate((trackId) => void window.host.publishPlayback({ trackId, status: "ended", positionSec: 32 }), DEMO_TRACK);
+    await hostSend(host, "score.final", {
+      trackId: DEMO_TRACK,
+      results: [
+        { clientId: "cli_zz000001", name: "Maximilian-Alexander", total: 12480, accuracyPct: 0.81, rank: 1 },
+        { clientId: id, name: "Sam", total: 9930, accuracyPct: 0.66, rank: 2 },
+        { clientId: "cli_zz000002", name: "Jo", total: 4210, accuracyPct: 0.32, rank: 3 },
+      ],
+    });
+    await expect(page.getByTestId("results-mine")).toHaveText("You came 2nd with 9,930 points");
+    await shot(page, "74-results");
+    await phoneContext.close();
+  });
+
+  test("score-only with lyrics", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=score-only");
+    await host.evaluate((trackId) => void window.host.publishPlayback({ trackId, status: "playing", positionSec: 4 }), DEMO_TRACK);
+    await page.getByTestId("mic-enable").click();
+    await expectMic(page, "score-only", 25_000);
+    await host.evaluate(() => void window.host.publishPlayback({ status: "paused", positionSec: 11.2 }));
+    await expect(page.getByTestId("lyric-line")).toHaveAttribute("data-line", "l3");
+    await shot(page, "75-score-only-with-lyrics");
+    await phoneContext.close();
+  });
+
+  test("lyrics above the card of a browser that cannot use a microphone", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=unsupported");
+    await host.evaluate((trackId) => void window.host.publishPlayback({ trackId, status: "paused", positionSec: 4.7 }), DEMO_TRACK);
+    await expect(page.getByTestId("lyric-word-now")).toHaveText("one");
+    await expect(page.getByTestId("mic-blocked")).toBeVisible();
+    await shot(page, "76-lyrics-no-microphone");
+    await phoneContext.close();
+  });
+});
+
 test.describe("the other tabs", () => {
   test("remote and songs with something playing", async ({ browser, context }) => {
     const host = await openHost(context);

@@ -1639,6 +1639,7 @@ button.disc[data-mic="off"]:active {
 }
 
 .card .lyrics__line--end {
+  min-height: 0;
   color: var(--text-faint);
 }
 

@@ -39,7 +39,8 @@ export function SongPanel() {
   const scorable = track === null || track.pitch !== null;
   const final = scores.final !== null && !(track !== null && track.id === scores.final.trackId && !scorable) ? scores.final : null;
   const mine = scores.mine !== null && scores.trackId === now.trackId && track !== null && scorable && scores.final === null ? scores.mine : null;
-  const showSong = now.trackId !== null && playback !== null && playback.status !== "idle";
+  // Once the song is over and its results are in, the results card replaces the lyrics.
+  const showSong = now.trackId !== null && playback !== null && playback.status !== "idle" && !(final && playback.status === "ended");
 
   if (!showSong && !final) return null;
   return (
@@ -146,9 +147,11 @@ function Lyrics({ lines, offsetSec, playback }: { lines: Line[]; offsetSec: numb
           <span aria-hidden="true">♪</span>
         </p>
       )}
-      <p className="lyrics__next" data-testid="lyric-next" data-line={next?.id ?? ""}>
-        {next ? next.text : " "}
-      </p>
+      {view.phase !== "done" && (
+        <p className="lyrics__next" data-testid="lyric-next" data-line={next?.id ?? ""}>
+          {next ? next.text : " "}
+        </p>
+      )}
     </div>
   );
 }

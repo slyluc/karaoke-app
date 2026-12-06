@@ -244,6 +244,8 @@ test("scores from the host: running total, line result and streak, then the resu
   await expect(page.getByTestId("result-row").nth(1)).toHaveAttribute("data-me", "true");
   await expect(page.getByTestId("result-row").nth(1)).toContainText("54%");
   await expect(page.getByTestId("score-strip")).toHaveCount(0);
+  // The song is over: the results take the place of the lyrics.
+  await expect(page.getByTestId("song")).toHaveCount(0);
 
   // The results stay when the host goes idle, until closed.
   await host.evaluate(() => void window.host.publishPlayback({ status: "idle", trackId: null, positionSec: 0 }));
