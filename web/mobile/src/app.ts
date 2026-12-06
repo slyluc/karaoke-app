@@ -13,6 +13,10 @@ import { createStore, type Store } from "./lib/store";
 import { KeyedRateLimiter } from "./lib/throttle";
 import { WakeLockKeeper, type WakeLockApi, type WakeLockStatus } from "./lib/wakeLock";
 import { MicController } from "./mic/controller";
+import { PitchEngine, browserAudio } from "./pitch/engine";
+import { PitchSender } from "./pitch/sender";
+// The worklet is its own small bundle, loaded into the audio thread by the engine.
+import pitchWorkletUrl from "./pitch/worklet.ts?worker&url";
 
 export type Tab = "mic" | "remote" | "songs";
 
@@ -30,6 +34,9 @@ export interface App {
   api: Api;
   session: Session;
   mic: MicController;
+  /** Pitch detection on the captured stream (it never plays anything). */
+  pitch: PitchEngine;
+  pitchSender: PitchSender;
   library: Library;
   wakeLock: Store<WakeLockStatus>;
   prefs: Store<Prefs>;
@@ -78,6 +85,22 @@ export function createApp(): App {
     debug,
   });
 
+  // ---- pitch detection: listens to the capture the microphone already holds
+  const audio = browserAudio();
+  const pitch: PitchEngine = new PitchEngine({
+    createContext: debug.has("no-pitch") ? null : audio.createContext,
+    createNode: audio.createNode,
+    moduleUrl: pitchWorkletUrl,
+    onBatch: (batch) => pitchSender.handleBatch(batch),
+    debug,
+  });
+  const pitchSender: PitchSender = new PitchSender({ hub: session, mic, engine: pitch });
+  // A browser that will not start audio processing by itself gets it from the next tap.
+  const unlockPitch = () => {
+    if (pitch.state.get() === "blocked") pitch.unlock();
+  };
+  for (const type of ["click", "touchend", "keydown"]) document.addEventListener(type, unlockPitch, true);
+
   const library = new Library(session, api);
 
   const prefs = createStore<Prefs>(loadPrefs(storage));
@@ -97,6 +120,7 @@ export function createApp(): App {
   const onVisible = () => {
     keeper.refresh();
     mic.checkHealth();
+    pitch.refresh();
     session.checkAlive(2500);
   };
   document.addEventListener("visibilitychange", () => {
@@ -122,6 +146,8 @@ export function createApp(): App {
     api,
     session,
     mic,
+    pitch,
+    pitchSender,
     library,
     wakeLock,
     prefs,

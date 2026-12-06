@@ -10,9 +10,11 @@ sections 4 and 5.
   same-origin relative URLs: `/api`, `/media`, `/ws`.
 - The join link is `…/m/?t=<token>`. The token goes out as the `t` query parameter on the
   WebSocket and as the `X-Karaoke-Token` header on REST calls.
-- **The page never plays audio.** There is no `<audio>`, no `AudioContext`, and the peer
-  connection has one send-only transceiver. A unit test scans the source for every way a page
-  can make sound, and an end-to-end test records the same things in a running browser.
+- **The page never plays audio.** There is no `<audio>`, and the peer connection has one
+  send-only transceiver. Web Audio is used in exactly one file, only to *listen* to the captured
+  microphone for pitch detection: nothing is connected to the speakers (see "Pitch detection").
+  A unit test scans the source for every way a page can make sound and pins that one audio
+  graph connection by connection; an end-to-end test records the same things in a running browser.
 
 ## Development
 
@@ -60,6 +62,11 @@ src/
   mic/constraints.ts   capture constraints and what the browser really applied
   mic/captureErrors.ts getUserMedia failures, reduced to what a singer can act on
   mic/view.ts          what each state looks like and says
+  pitch/yin.ts         the pitch detector (YIN), pure
+  pitch/framer.ts      samples in, 20 ms frames out in batches of ten, with their capture time (pure)
+  pitch/worklet.ts     the AudioWorkletProcessor around the framer (its own file in the bundle)
+  pitch/engine.ts      THE ONLY FILE THAT TOUCHES WEB AUDIO: context, source node, worklet node
+  pitch/sender.ts      when frames are wanted, and the `pitch.frames` message
   lib/                 join link + storage, platform detection, REST client, throttle,
                        wake lock, level maths, test hooks, small helpers
   ui/                  screens: AppView (join, whole-screen notices), Shell, MicTab, RemoteTab, SongsTab
@@ -152,6 +159,7 @@ and `host_left` hangup (the hub forgets the status in those cases):
 |---|---|---|
 | Microphone off, or permission prompt still open | `off` | `false` |
 | Capture ready, no audio connection yet (connecting, waiting for the host, recovering) | `connecting` | mute button state |
+| Capture ready, audio connection given up on for now (see "Score-only") | `score_only` | mute button state |
 | Audio connection up | `live` | `true` when muted, when hold-to-sing is not held, or when the phone has paused the capture |
 | Capture ended by the system, waiting for "Tap to resume" | `connecting` | `true` |
 
@@ -162,7 +170,72 @@ publishes `off`, and explains that all slots are taken and the remote still work
 held (the choice is remembered on the device); leaving that mode leaves the microphone muted.
 
 **Level meter and delay** come only from the host's `mic.level` — they prove the host hears the
-phone. No reading for 3.5 s while live shows a notice. The phone never analyses its own audio.
+phone. No reading for 3.5 s while live shows a notice. (In score-only there is no host meter;
+the phone then shows the level its own pitch detection measures.)
+
+`mic.state.constraints` carries exactly what `track.getSettings()` reported: a setting the browser
+did not report is sent as `null` (contracts v1.1.0) and shown as "not reported".
+
+## Pitch detection (D6)
+
+Scores must not depend on the audio connection, so the phone measures its own singing and sends
+numbers: `pitch.frames`, five messages a second, ten contiguous 20 ms frames each
+(`contracts/README.md` section 6).
+
+```
+capture stream (the one the microphone already holds; never a second getUserMedia)
+   └─▶ MediaStreamAudioSourceNode ─▶ AudioWorkletNode "karaoke-pitch"  (numberOfOutputs: 0)
+                                        │ port: batches of 10 frames
+                                        ▼
+                                   PitchSender ─▶ hub: pitch.frames { startServerMs, hopMs: 20, f0[], rms[] }
+```
+
+- **No sound, by construction.** The worklet node has no outputs, so there is nothing to connect
+  onwards and nothing reaches the destination. Browsers call such a node anyway (verified in
+  Chrome 158). One guarded exception: if the context runs but the worklet has sent nothing for
+  2.5 s, the node is rebuilt with one output tied to the destination through a `GainNode` whose
+  gain is exactly 0; the processor never writes to its output, so that path is silence twice
+  over. It has never triggered in Chrome and exists for browsers that could not be tried
+  (Safari). `?debug=pitch-stall` forces it.
+- **Detector** (`yin.ts`): YIN with the first-dip rule and parabolic interpolation on the raw
+  difference function, 80–1000 Hz (searched 75–1070 Hz), on a signal thinned to about 16 kHz.
+  A frame is 40 ms of sound, stepped by 20 ms; its time is the middle of that span.
+- **Too quiet is unvoiced**: below an rms of 0.01 (−40 dBFS) `f0` is 0 and the detector is not
+  even run. `rms` is always sent, so the host can apply its own gate. The value is a guess that
+  needs real phones in a real room (the speakers are also in the microphone).
+- **Timestamps**: the worklet reads the wall clock with every block and keeps the earliest
+  "clock minus elapsed audio" (`SampleClock`), which is immune to the audio thread working in
+  bursts. The page adds the hub's clock offset and subtracts the capture delay: the input
+  latency the browser reports for the track (`getSettings().latency`), or 20 ms when it reports
+  none, plus 10 ms.
+- **When frames are sent** (`framesWanted` in `sender.ts`): microphone on and delivering, not
+  muted (mute button, hold-to-sing not held, or paused by the phone), a song `playing`, hub open,
+  host connected. The state of the audio connection does not matter.
+- **Battery**: the `AudioContext` is created when a capture is accepted and closed when it is
+  released. It is suspended whenever frames are not wanted, so with no song playing (or while
+  muted) nothing runs. While running, the work is on the audio thread; the main thread handles
+  five small messages a second.
+- **A browser that wants a tap** before it starts audio processing: after 1.5 s the microphone tab
+  shows "Tap to start scoring", and any tap on the page starts it.
+
+Measured on this PC (see `handoffs/D-D6.json`): worst error 0.88 cents for pure tones from 80 to
+1000 Hz; 2–10 ms of CPU per second of audio.
+
+## Score-only (D6)
+
+When the audio connection cannot be made, the phone still scores. The machine sets `scoreOnly` when
+
+- an offer gets no answer within its 12 s, or
+- a restart ladder is used up (a connection that never found a route, or one that dropped and
+  could not be restored), or
+- three quick refusals in a row (a hangup or a failed negotiation before ever connecting).
+
+It then publishes `mic.state { status: "score_only" }`, shows **SCORES** with "The room cannot hear
+this phone, but you still score" and a card that says what that means, and keeps sending
+`pitch.frames`. Attempts to get the audio connection continue in the background with the same
+back-off as before (0 / 2 / 4 / 8 / 15 s between attempts, each with the next `connId`), and
+"Try to connect again now" skips the wait. The first connection that works makes it `live` again.
+A new hub connection or a new host page (`hostEpoch`) starts the ladder from the top.
 
 ## Resilience
 
@@ -217,6 +290,10 @@ message), so the real code path runs. The table is `DEBUG_FLAGS` in `src/lib/deb
 | `level-stale` | incoming `mic.level` is ignored |
 | `no-wakelock` | no Screen Wake Lock |
 | `host-muted` | this microphone is silenced by the host |
+| `score-only` | the host's answers are ignored, so the audio connection can never be made |
+| `pitch-blocked` | audio processing does not start without a tap |
+| `pitch-stall` | the first pitch worklet node is never started, so the silent fallback takes over |
+| `no-pitch` | this browser cannot run the pitch worklet |
 
 Example: `http://localhost:5174/m/?t=dev&debug=mic-denied,ios-safari`.
 
@@ -227,11 +304,16 @@ In development builds `window.__karaoke` is the app object (session, microphone 
 - **Unit** (`npm test`): the state machine, the controller against a fake hub / fake
   `getUserMedia` / fake `RTCPeerConnection`, the session against a fake WebSocket, SDP editing,
   constraints, throttling, token and name handling, platform detection, the hooks, the REST
-  client, the wake-lock keeper, and the static no-audio scan.
+  client, the wake-lock keeper, and the static no-audio scan. Since D6 also: the pitch detector
+  and framer on synthetic signals (`pitch.test.ts`), the engine against a fake audio context and
+  the sender (`pitch-engine.test.ts`), and the score-only rules (`scoreonly.test.ts`).
 - **End to end** (`npm run test:e2e`): headless Chrome with
   `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, a 360×740 mobile viewport,
   against the mock hub. `tests/e2e/states.spec.ts` visits every hook and writes a screenshot of each
   state to `test-results/screens/` (regenerated on every run, not committed).
+- `tests/e2e/pitch.spec.ts` checks `pitch.frames` with the fake microphone's 400 Hz beep;
+  `tests/e2e/pitch-accuracy.spec.ts` starts its own browser whose fake microphone plays a
+  generated file of sung-like notes (written to `node_modules/.cache/karaoke-e2e/`).
 - **No browser is downloaded.** Playwright drives the Chrome installed on this machine
   (`channel: "chrome"`). Use `PW_CHANNEL=msedge` for Edge. `npx playwright install` is not needed.
 - Tests run one at a time (`workers: 1`): there is one mock hub and one host at a time.
@@ -259,7 +341,7 @@ seen on an iPhone; each item says what the code does about it.
 | Assumption | What the code does |
 |---|---|
 | A second `getUserMedia` call can mute the first track | Never calls it while a capture is live; a new call only follows `stop()` of the old stream |
-| Safari honours only the echo-cancellation switch, and `getSettings()` may not report noise suppression or automatic gain | Shows "not reported" for missing values; on the wire (the contract wants booleans) a missing value follows echo cancellation |
+| Safari honours only the echo-cancellation switch, and `getSettings()` may not report noise suppression or automatic gain | Shows "not reported" for missing values and sends `null` for them on the wire |
 | Capture stops or is muted when the phone locks, the page is backgrounded, or a call comes in — sometimes without delivering `ended` / `mute` | Wake lock; `mute` / `unmute` / `ended` handlers; a health check on `visibilitychange` and `pageshow`; "Tap to resume" |
 | `getUserMedia` must be called directly from a tap | The call is made synchronously inside the click handler (no `await` before it) |
 | Safari applies `a=ptime:10` from the answer and sends about 100 packets per second | Verified in Chrome only (100.0 packets/s). Check on a phone in Phase 2 |
@@ -273,14 +355,23 @@ seen on an iPhone; each item says what the code does about it.
 | Older iOS lacks `aspect-ratio`, `:has()`, `color-mix()` | Not relied on; the build targets ES2020 |
 | Touch dragging on the sliders and the hold-to-sing button | Pointer events with `touch-action` set; tested with mouse-type pointer events only |
 
+| (D6) A worklet node with no outputs, not connected to the destination, is still called by Safari | Required by the Web Audio rendering rules and true in Chrome. If Safari does not, the watchdog switches to the silent fallback after 2.5 s (a gain of 0 into the destination). Neither path has run on an iPhone |
+| (D6) An `AudioContext` may start without a tap while the page is capturing | `resume()` is called when frames are first wanted; if the context is not running 1.5 s later the page asks for a tap ("Tap to start scoring") and any tap unlocks it |
+| (D6) Creating, suspending or resuming an `AudioContext` while capturing can change the audio session (route, buffer size) and may be audible as a glitch in the microphone sound | The context is created once per capture, right when the microphone comes on, never before `getUserMedia`; it is suspended and resumed with the song. Whether that disturbs the capture on iOS is unknown |
+| (D6) A call or Siri moves the context to `interrupted` | `statechange` is watched; `resume()` is retried at once, when the page becomes visible, and on a tap |
+| (D6) `Date.now()` is available and millisecond-accurate inside the worklet | Used for frame times. A coarser clock would only add jitter (the earliest reading wins) |
+| (D6) `getSettings().latency` is missing on Safari | 20 ms is assumed. The host searches a window around the frame times |
+| (D6) Detection threshold: singing into the phone is louder than rms 0.01, the room's music is not | A guess; `rms` is sent with every frame so the host can gate differently |
+
 Android Chrome on a real phone is equally unverified; fewer surprises are expected there because
-the test browser is the same engine.
+the test browser is the same engine. Not measured on any phone: the CPU cost of detection
+(2–10 ms per second of audio on the development PC), battery and heat.
 
 ## Notes on the contracts
 
 Recorded in the handoff reports (`handoffs/D-*.json`) as change requests; none blocks this module.
 
-- `MicConstraints` wants three booleans; a browser may not report all three.
+- `MicConstraints` wants three booleans; a browser may not report all three. (Resolved in v1.1.0: `null` is sent.)
 - `connId` continuing across reloads, and the exact reading of "1 s / 2 s / 4 s apart".
 - What the host does with `play` when nothing is loaded and `next` with an empty queue.
 - `HubClient`: no close code exposed; `connect()` during a pending reconnect opens a second socket.

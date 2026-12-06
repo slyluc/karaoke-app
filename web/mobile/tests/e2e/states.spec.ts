@@ -9,9 +9,11 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   APP_URL,
   DEMO_TRACK,
+  DEMO_TRACK_2,
   clientId,
   expectMic,
   expectNoHorizontalScroll,
+  hostPlays,
   micOn,
   openHost,
   openPhone,
@@ -305,6 +307,78 @@ test.describe("while the microphone is on", () => {
       .poll(() => host.evaluate((phoneId) => window.host.received("mixer.command", phoneId).map((entry) => entry.payload), id))
       .toContainEqual({ path: `mics.${id}.muted`, value: false });
     await phone.context.close();
+  });
+});
+
+/** How many `pitch.frames` messages the phone has sent so far. */
+async function framesSent(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __karaoke: Karaoke }).__karaoke.session.sentLog.filter((entry) => entry.type === "pitch.frames").length);
+}
+
+test.describe("pitch and the score-only fallback", () => {
+  test("score-only: the room cannot hear this phone, but it still scores", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=score-only");
+    await hostPlays(host, DEMO_TRACK_2, 1);
+    await page.getByTestId("mic-enable").click();
+    // The answers are ignored: after the 12 s the first offer gets, it says score-only.
+    await expectMic(page, "score-only", 25_000);
+    await expect(page.getByTestId("mic-headline")).toHaveText("SCORES");
+    await expect(page.getByTestId("score-only")).toContainText("The room cannot hear this phone");
+    await expect(page.getByTestId("score-only")).toContainText("still measured on this phone and scored");
+    await expect(page.getByTestId("score-only-retry")).toBeVisible();
+    await expect.poll(async () => Number(await page.getByTestId("own-level-meter").getAttribute("data-lit")), { timeout: 10_000 }).toBeGreaterThan(0);
+    await shot(page, "60-score-only");
+
+    await page.getByTestId("mic-mute").click();
+    await expectMic(page, "score-only-muted");
+    await expect(page.getByTestId("mic-headline")).toHaveText("MUTED");
+    await expect(page.getByTestId("mic-caption")).toContainText("nothing is heard or scored");
+    await shot(page, "61-score-only-muted");
+    await phoneContext.close();
+  });
+
+  test("score-only in a browser that cannot measure pitch says there are no scores either", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=score-only,no-pitch");
+    await hostPlays(host, DEMO_TRACK_2, 1);
+    await page.getByTestId("mic-enable").click();
+    await expectMic(page, "score-only", 25_000);
+    const card = page.getByTestId("score-only");
+    await expect(card).toHaveAttribute("data-scoring", "no");
+    await expect(card).toContainText("cannot measure your singing either");
+    await expect(page.getByTestId("own-level-card")).toContainText("This browser cannot measure your singing");
+    expect(await framesSent(page)).toBe(0);
+    await shot(page, "62-score-only-no-pitch");
+    await phoneContext.close();
+  });
+
+  test("a browser that wants a tap before it lets the page listen", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=pitch-blocked");
+    await micOn(page);
+    await hostPlays(host, DEMO_TRACK_2, 1);
+    const card = page.getByTestId("pitch-blocked");
+    await expect(card).toContainText("One more tap to keep score");
+    expect(await framesSent(page)).toBe(0);
+    await shot(page, "63-tap-to-start-scoring");
+    await page.getByTestId("pitch-unlock").click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(() => framesSent(page), { timeout: 10_000 }).toBeGreaterThan(2);
+    await phoneContext.close();
+  });
+
+  test("a browser that needs the silent tie to the output looks no different", async ({ browser, context }) => {
+    const host = await openHost(context);
+    const { context: phoneContext, page } = await openPhone(browser, "Sam", "&debug=pitch-stall");
+    await micOn(page);
+    await hostPlays(host, DEMO_TRACK_2, 1);
+    await expect.poll(() => framesSent(page), { timeout: 15_000 }).toBeGreaterThan(2);
+    await expectMic(page, "live");
+    await expect(page.getByTestId("pitch-blocked")).toHaveCount(0);
+    await expect(page.getByTestId("score-only")).toHaveCount(0);
+    await shot(page, "64-live-song-playing");
+    await phoneContext.close();
   });
 });
 

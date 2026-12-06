@@ -392,6 +392,7 @@ a {
 }
 
 .shell[data-mic="muted"],
+.shell[data-mic="score-only-muted"],
 .shell[data-mic="interrupted"],
 .shell[data-mic="needs-resume"] {
   background:
@@ -869,8 +870,24 @@ button.disc[data-mic="off"]:active {
     opacity 0.16s ease-out;
 }
 
+/* score-only: on and counting, but not the filled disc that means "the room hears you" */
+.disc[data-mic="score-only"] {
+  --size: min(52vw, 196px);
+  border: 4px double var(--accent);
+  color: var(--accent);
+}
+
+.disc[data-mic="score-only"] .disc__word {
+  font-size: clamp(30px, 10vw, 38px);
+}
+
+.disc[data-mic="score-only-muted"] {
+  --size: min(52vw, 196px);
+}
+
 /* muted: unmistakably not live */
-.disc[data-mic="muted"] {
+.disc[data-mic="muted"],
+.disc[data-mic="score-only-muted"] {
   border: 4px solid var(--warn);
   background: repeating-linear-gradient(135deg, #17171f 0 14px, #1f1f29 14px 28px);
   color: var(--warn);
@@ -1090,6 +1107,10 @@ button.disc[data-mic="off"]:active {
 
 .singer[data-mic="live"] .singer__mic {
   color: var(--c);
+}
+
+.singer[data-mic="score_only"] .singer__mic {
+  color: var(--text);
 }
 
 .singer[data-mic="live"][data-muted] .singer__mic,
@@ -1359,12 +1380,18 @@ button.disc[data-mic="off"]:active {
   background: var(--line-strong);
 }
 
+.minimic[data-mic="score-only"] .minimic__lamp {
+  background: transparent;
+  border: 3px solid var(--accent);
+}
+
 .minimic[data-mic="live"] .minimic__lamp {
   background: var(--accent);
   box-shadow: 0 0 12px var(--accent);
 }
 
 .minimic[data-mic="muted"] .minimic__lamp,
+.minimic[data-mic="score-only-muted"] .minimic__lamp,
 .minimic[data-mic="interrupted"] .minimic__lamp,
 .minimic[data-mic="needs-resume"] .minimic__lamp {
   background: var(--warn);

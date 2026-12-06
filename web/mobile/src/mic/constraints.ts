@@ -51,18 +51,15 @@ export function readReported(settings: MediaTrackSettings | null | undefined): R
 }
 
 /**
- * The contract's `MicConstraints` needs three booleans, but a browser may leave a value out
- * (Safari reports only echo cancellation). For the wire form an unreported value follows
- * echo cancellation when that is known — on Safari the three are one switch — and is
- * otherwise assumed to be on, which is every browser's default. The screen shows
- * "not reported" for these instead of pretending.
+ * The wire form for `mic.state.constraints`: exactly what the browser reported. A setting it
+ * did not report is `null` (contracts v1.1.0), never a guess. Safari, for one, is expected to
+ * report only echo cancellation.
  */
 export function toWireConstraints(reported: ReportedConstraints): MicConstraints {
-  const fallback = reported.echoCancellation ?? true;
   return {
-    echoCancellation: reported.echoCancellation ?? true,
-    noiseSuppression: reported.noiseSuppression ?? fallback,
-    autoGainControl: reported.autoGainControl ?? fallback,
+    echoCancellation: reported.echoCancellation,
+    noiseSuppression: reported.noiseSuppression,
+    autoGainControl: reported.autoGainControl,
   };
 }
 

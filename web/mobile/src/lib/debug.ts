@@ -31,6 +31,10 @@ export const DEBUG_FLAGS = {
   "level-stale": "The host stops reporting microphone levels",
   "no-wakelock": "Screen Wake Lock is not available",
   "host-muted": "The host has silenced this microphone",
+  "score-only": "The audio connection can never be made (the host's answers are ignored)",
+  "pitch-blocked": "Audio processing does not start without a tap",
+  "pitch-stall": "The pitch worklet is not called until it is tied (silently) to the output",
+  "no-pitch": "This browser cannot run the pitch worklet",
 } as const;
 
 export type DebugFlag = keyof typeof DEBUG_FLAGS;

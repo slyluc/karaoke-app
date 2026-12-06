@@ -27,6 +27,25 @@ export interface Karaoke {
     checkHealth(): void;
   };
   wakeLock: { get(): string };
+  pitch: {
+    state: { get(): string };
+    counters: { contexts: number; nodes: number; anchors: number; batches: number };
+    anchored: boolean;
+    context: AudioContext | null;
+    unlock(): void;
+  };
+  pitchSender: {
+    counters: { sent: number; dropped: number; frames: number };
+    reading: { get(): { at: number; rms: number; f0: number } };
+  };
+}
+
+/** The payload of a `pitch.frames` message. */
+export interface PitchFramesPayload {
+  startServerMs: number;
+  hopMs: number;
+  f0: number[];
+  rms: number[];
 }
 
 /** What the instrumentation script records in the phone page. */
@@ -39,10 +58,15 @@ export interface Recorded {
  * Runs before any page script in a phone context. It records every way the page could
  * capture or play sound, so the tests can check the order of the capture calls and that
  * nothing is ever played.
+ *
+ * The page may listen to its microphone with Web Audio (pitch detection), so making an
+ * AudioContext is recorded but allowed; what is recorded on top is every node that could
+ * make or carry sound and every connection between nodes, with the classes at both ends.
  */
 function instrument(): void {
-  const w = window as unknown as Record<string, unknown> & { __calls: Recorded[] };
+  const w = window as unknown as Record<string, unknown> & { __calls: Recorded[]; __audioNodes: AudioNode[] };
   w.__calls = [];
+  w.__audioNodes = [];
   const record = (what: string, detail?: unknown) => w.__calls.push({ what, detail });
 
   const devices = navigator.mediaDevices;
@@ -71,6 +95,67 @@ function instrument(): void {
         record(name);
       }
     };
+  }
+
+  // Every connection in any audio graph: who feeds whom. Classes are named by their
+  // built-in tag, which the wrappers below do not change ("GainNode", "AudioDestinationNode"…).
+  const className = (value: unknown): string => Object.prototype.toString.call(value).slice(8, -1);
+  const nativeConnect = AudioNode.prototype.connect as (this: AudioNode, ...args: unknown[]) => unknown;
+  AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+    for (const node of [this, args[0]]) if (node instanceof AudioNode && !w.__audioNodes.includes(node)) w.__audioNodes.push(node);
+    record("connect", {
+      from: className(this),
+      to: className(args[0]),
+      fromOutputs: this.numberOfOutputs,
+      fromGain: className(this) === "GainNode" ? (this as GainNode).gain.value : null,
+    });
+    return nativeConnect.apply(this, args);
+  } as typeof AudioNode.prototype.connect;
+
+  // Nodes that make sound, or carry it somewhere, however they are created.
+  const factories = [
+    "createOscillator",
+    "createBufferSource",
+    "createConstantSource",
+    "createMediaStreamSource",
+    "createMediaElementSource",
+    "createMediaStreamDestination",
+    "createScriptProcessor",
+    "createGain",
+    "createBuffer",
+    "decodeAudioData",
+  ] as const;
+  // Some factories live on BaseAudioContext, the stream and element ones on AudioContext itself
+  // (whose global name is a wrapper by now): patch them wherever they sit on the prototype chain.
+  const protos: Array<Record<string, (...args: unknown[]) => unknown>> = [];
+  for (let proto: object | null = AudioContext.prototype; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto) as object | null) {
+    protos.push(proto as Record<string, (...args: unknown[]) => unknown>);
+  }
+  for (const proto of protos) {
+    for (const name of factories) {
+      if (!Object.prototype.hasOwnProperty.call(proto, name)) continue;
+      const native = proto[name];
+      if (typeof native !== "function") continue;
+      proto[name] = function (this: BaseAudioContext, ...args: unknown[]) {
+        record(name);
+        const made = native.apply(this, args);
+        if (made instanceof AudioNode && !w.__audioNodes.includes(made)) w.__audioNodes.push(made);
+        return made;
+      };
+    }
+  }
+  for (const name of ["OscillatorNode", "AudioBufferSourceNode", "ConstantSourceNode", "MediaElementAudioSourceNode", "MediaStreamAudioDestinationNode", "GainNode", "AudioWorkletNode", "MediaStreamAudioSourceNode"]) {
+    const Native = w[name] as (new (...args: unknown[]) => AudioNode) | undefined;
+    if (!Native) continue;
+    const Wrapped = class extends Native {
+      constructor(...args: unknown[]) {
+        super(...args);
+        record(`new ${name}`, name === "AudioWorkletNode" ? { numberOfOutputs: this.numberOfOutputs, numberOfInputs: this.numberOfInputs } : undefined);
+        w.__audioNodes.push(this);
+      }
+    };
+    Object.defineProperty(Wrapped, "name", { value: name });
+    w[name] = Wrapped;
   }
 
   const NativeAudio = window.Audio;
@@ -192,6 +277,16 @@ export async function recorded(page: Page): Promise<Recorded[]> {
   return page.evaluate(() => (window as unknown as { __calls: Recorded[] }).__calls);
 }
 
+/** A song "playing" on the host stand-in (nothing is really played: it only publishes the state). */
+export async function hostPlays(host: Page, trackId: string = DEMO_TRACK, positionSec = 0): Promise<void> {
+  await host.evaluate(([id, position]) => void window.host.publishPlayback({ trackId: id as string, status: "playing", positionSec: position as number }), [trackId, positionSec]);
+}
+
+/** The `pitch.frames` messages the host stand-in has received from one phone. */
+export async function pitchFrames(host: Page, from: string): Promise<Array<{ ts: number; at: number; payload: PitchFramesPayload }>> {
+  return hostReceived<PitchFramesPayload>(host, "pitch.frames", from);
+}
+
 export async function tab(page: Page, name: "mic" | "remote" | "songs"): Promise<void> {
   await page.getByTestId(`nav-${name}`).click();
   await expect(page.getByTestId(`tab-${name}`)).toBeVisible();
@@ -303,6 +398,7 @@ declare global {
       killPc(phoneId: string): void;
       clearQueue(): void;
       queueAdd(trackId: string): void;
+      send(type: string, payload: Record<string, unknown>, to?: string | null): boolean;
     };
   }
 }
