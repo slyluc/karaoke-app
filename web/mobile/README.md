@@ -67,9 +67,13 @@ src/
   pitch/worklet.ts     the AudioWorkletProcessor around the framer (its own file in the bundle)
   pitch/engine.ts      THE ONLY FILE THAT TOUCHES WEB AUDIO: context, source node, worklet node
   pitch/sender.ts      when frames are wanted, and the `pitch.frames` message
+  hub/nowPlaying.ts    the loaded track with its lyrics; refetch on a new lyrics revision
+  hub/scores.ts        this singer's score and the last song's results (pure reducers + store)
+  lib/lyricView.ts     what the lyric display shows at a moment (pure)
   lib/                 join link + storage, platform detection, REST client, throttle,
                        wake lock, level maths, test hooks, small helpers
-  ui/                  screens: AppView (join, whole-screen notices), Shell, MicTab, RemoteTab, SongsTab
+  ui/                  screens: AppView (join, whole-screen notices), Shell, MicTab, RemoteTab, SongsTab;
+                       SongPanel (lyrics, score strip, results) at the top of MicTab
 tests/
   unit/                Vitest
   e2e/                 Playwright against the dev server
@@ -197,6 +201,16 @@ capture stream (the one the microphone already holds; never a second getUserMedi
   gain is exactly 0; the processor never writes to its output, so that path is silence twice
   over. It has never triggered in Chrome and exists for browsers that could not be tried
   (Safari). `?debug=pitch-stall` forces it.
+- **The one connection to the audio output, and why it stays.** That fallback (`anchor()` in
+  `src/pitch/engine.ts`) is the only place in the whole page where anything is connected to an
+  `AudioDestinationNode`. It was kept on purpose (owner's decision, D7): it engages only in a
+  browser that will not run a worklet node without outputs, it is silent (gain exactly 0, and the
+  processor never writes to its output), and without it such a browser would get no scores at
+  all. The static scan (`tests/unit/no-audio-output.test.ts`) pins it to that one file, that one
+  `.destination` and that one gain of 0; the running-page test (`tests/e2e/noaudio.spec.ts`)
+  requires that nothing reaches the destination in the normal path. Apart from it the page never
+  produces sound. To remove it, delete `anchor()` and the watchdog branch: that browser then
+  reports "stalled" and simply gets no scores.
 - **Detector** (`yin.ts`): YIN with the first-dip rule and parabolic interpolation on the raw
   difference function, 80–1000 Hz (searched 75–1070 Hz), on a signal thinned to about 16 kHz.
   A frame is 40 ms of sound, stepped by 20 ms; its time is the middle of that span.
@@ -236,6 +250,45 @@ this phone, but you still score" and a card that says what that means, and keeps
 back-off as before (0 / 2 / 4 / 8 / 15 s between attempts, each with the next `connId`), and
 "Try to connect again now" skips the wait. The first connection that works makes it `live` again.
 A new hub connection or a new host page (`hostEpoch`) starts the ladder from the top.
+
+## Lyrics and scores (D7)
+
+The microphone tab shows the song at the top, above the microphone (and above the cards of a
+browser that cannot use a microphone, so every phone can sing along). While a song shows, the
+microphone disc shrinks to make room (`.mic[data-song]`).
+
+- **Which song** (`hub/nowPlaying.ts`): the track in `playback.state.trackId` (unless `idle`) is
+  fetched with `GET /api/tracks/{id}`. It is fetched again, once per announcement, when
+  `playback.state.lyricsRevision` is newer than the revision held, and when the server sends
+  `tracks.changed { reason: "updated" }` for it. A failed fetch is retried when the hub
+  connection reopens; lyrics already shown stay on screen while a newer revision is fetched or
+  if that fetch fails.
+- **Where we are** (`lib/lyricView.ts`, pure): the lyric clock is
+  `livePosition(playback, hub.serverNow()) - lyrics.offsetMs / 1000`, then `locateLyric` from
+  the contracts. Phases: `singing` (the line with its words lighting up, the next line
+  underneath), `waiting` (a short gap: the coming line is shown dimmed, ready), `break` (a gap
+  between lines longer than 4 s, or any wait longer than 4 s: "Music — your next line in N s",
+  counting down until the line starts), `done` (after the last line).
+- **Smooth on a phone** (`ui/SongPanel.tsx`): while playing, one `requestAnimationFrame` loop
+  reads the clock. React re-renders only when the word, the line or the countdown changes;
+  the fill inside the current word is one CSS variable (`--p`, 0..1) written to one element
+  per frame and drawn with a background-clip text gradient. Nothing runs while paused, ended or
+  with no song. Measured headless on the PC over 2 s of singing: no DOM nodes created or
+  removed, 24 attribute changes, one style write per frame (`lyrics.spec.ts`, last test).
+- **Follows** track changes, seeks and pauses (every `playback.state` restarts the loop from the
+  new position), and revision changes.
+- **No lyrics**: "This song has no lyrics to show. Sing it the way you know it!". Lyrics that
+  cannot be loaded: "They are on the karaoke screen."
+- **Scores** (`hub/scores.ts`): only what the host publishes. `score.update` for this phone's
+  `clientId` and the loaded song gives a small strip under the lyrics: running total, a word for
+  the last line ("Perfect!", "Great!", "Nice", "Keep going", "Next one!" — never a telling-off),
+  its points and share on pitch, and "N in a row" from a streak of 2. `score.final` shows the
+  results card with everyone's rank, this singer highlighted ("You came 2nd with 1,630 points",
+  or "How it went" for a phone that did not sing); it replaces the finished song's card, stays
+  when the host goes idle, closes with its × and goes when a song starts playing. A singer on the
+  Remote or Songs tab gets a toast pointing to the results.
+- **Nothing about scores** when scoring is off (the host sends nothing) or the song has no
+  reference melody (`track.pitch` is null): updates and results for such a song are ignored.
 
 ## Resilience
 
@@ -306,7 +359,8 @@ In development builds `window.__karaoke` is the app object (session, microphone 
   constraints, throttling, token and name handling, platform detection, the hooks, the REST
   client, the wake-lock keeper, and the static no-audio scan. Since D6 also: the pitch detector
   and framer on synthetic signals (`pitch.test.ts`), the engine against a fake audio context and
-  the sender (`pitch-engine.test.ts`), and the score-only rules (`scoreonly.test.ts`).
+  the sender (`pitch-engine.test.ts`), and the score-only rules (`scoreonly.test.ts`). Since D7:
+  the lyric view, the now-playing fetches and the score reducers (`lyrics-scores.test.ts`).
 - **End to end** (`npm run test:e2e`): headless Chrome with
   `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, a 360×740 mobile viewport,
   against the mock hub. `tests/e2e/states.spec.ts` visits every hook and writes a screenshot of each
@@ -314,6 +368,11 @@ In development builds `window.__karaoke` is the app object (session, microphone 
 - `tests/e2e/pitch.spec.ts` checks `pitch.frames` with the fake microphone's 400 Hz beep;
   `tests/e2e/pitch-accuracy.spec.ts` starts its own browser whose fake microphone plays a
   generated file of sung-like notes (written to `node_modules/.cache/karaoke-e2e/`).
+- `tests/e2e/lyrics.spec.ts` (D7): lyrics follow playback, seeks, pauses, the break and the end;
+  a track change to a song with no lyrics and no reference; a revision change on a phone that
+  never sees `tracks.changed` (it edits the mock hub's lyrics with `PUT /api/tracks/{id}/lyrics`
+  and puts them back afterwards: the mock hub keeps edits for the whole run); `lyrics.offsetMs`;
+  `score.update` / `score.final` sent by the host stand-in; phones without a microphone.
 - **No browser is downloaded.** Playwright drives the Chrome installed on this machine
   (`channel: "chrome"`). Use `PW_CHANNEL=msedge` for Edge. `npx playwright install` is not needed.
 - Tests run one at a time (`workers: 1`): there is one mock hub and one host at a time.
@@ -361,6 +420,8 @@ seen on an iPhone; each item says what the code does about it.
 | (D6) A call or Siri moves the context to `interrupted` | `statechange` is watched; `resume()` is retried at once, when the page becomes visible, and on a tap |
 | (D6) `Date.now()` is available and millisecond-accurate inside the worklet | Used for frame times. A coarser clock would only add jitter (the earliest reading wins) |
 | (D6) `getSettings().latency` is missing on Safari | 20 ms is assumed. The host searches a window around the frame times |
+| (D7) A mid-range phone keeps up with one `requestAnimationFrame` loop and a gradient-clipped word | Re-renders only on word/line changes; one style write per frame; no work while paused. Not measured on a phone |
+| (D7) `background-clip: text` with a gradient works on iOS Safari | `-webkit-background-clip: text` is set too (Safari needs the prefix on older versions). Seen in Chrome only |
 | (D6) Detection threshold: singing into the phone is louder than rms 0.01, the room's music is not | A guess; `rms` is sent with every frame so the host can gate differently |
 
 Android Chrome on a real phone is equally unverified; fewer surprises are expected there because
