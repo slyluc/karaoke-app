@@ -3,7 +3,7 @@
  * are testable and the components stay dumb.
  */
 import type { CaptureErrorKind } from "./captureErrors";
-import { effectiveMuted, type MicMachineState } from "./machine";
+import { effectiveMuted, inScoreOnly, type MicMachineState } from "./machine";
 
 export type MicViewKind =
   | "off"
@@ -18,6 +18,10 @@ export type MicViewKind =
   | "reconnecting"
   | "live"
   | "muted"
+  /** No audio connection: the room cannot hear this phone, but its singing is still scored. */
+  | "score-only"
+  /** Score-only, and muted on top: nothing is heard and nothing is scored. */
+  | "score-only-muted"
   /** The phone itself paused the capture (a call, another app). */
   | "interrupted"
   /** The capture ended; a tap is needed to start it again. */
@@ -56,6 +60,10 @@ export function micView(s: MicMachineState): MicView {
   }
   if (!s.hubOpen) return make("offline");
   if (!s.hostConnected) return make("waiting-host");
+  if (inScoreOnly(s)) {
+    if (s.capture.systemMuted) return make("interrupted");
+    return make(effectiveMuted(s) ? "score-only-muted" : "score-only");
+  }
   return make(s.everConnected ? "reconnecting" : "connecting");
 }
 
@@ -74,7 +82,10 @@ export function micHeadline(kind: MicViewKind, holdToTalk: boolean): string {
     case "live":
       return "LIVE";
     case "muted":
+    case "score-only-muted":
       return holdToTalk ? "HOLD" : "MUTED";
+    case "score-only":
+      return "SCORES";
     case "interrupted":
     case "needs-resume":
       return "PAUSED";
@@ -104,6 +115,10 @@ export function micCaption(kind: MicViewKind, holdToTalk: boolean): string {
       return holdToTalk ? "You are on — let go to mute" : "Sing! The room can hear you";
     case "muted":
       return holdToTalk ? "Hold the button below to sing" : "Nobody can hear you";
+    case "score-only":
+      return holdToTalk ? "Scoring you — the room cannot hear this phone" : "The room cannot hear this phone, but you still score";
+    case "score-only-muted":
+      return holdToTalk ? "Hold the button below to sing for points" : "Muted — nothing is heard or scored";
     case "interrupted":
       return "Your phone paused the microphone";
     case "needs-resume":

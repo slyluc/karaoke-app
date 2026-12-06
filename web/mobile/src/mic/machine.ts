@@ -13,7 +13,12 @@
  *  - A fresh connection is also started when the hub (re)connects, when
  *    `room.state.hostEpoch` changes, and when an `rtc.hangup` arrives while the microphone
  *    should be on.
- *  - `mic.state` is published on every change: `off`, `connecting`, `live`, plus `muted`.
+ *  - `mic.state` is published on every change: `off`, `connecting`, `live`, `score_only`,
+ *    plus `muted`.
+ *  - Score-only: when an audio connection cannot be made (an offer that is never answered, or
+ *    a restart ladder used up) the phone says `score_only` and keeps trying in the background,
+ *    spaced by the same back-off as any failed attempt (soon one every 15 s).
+ *    Pitch frames do not need the audio connection, so the singer still scores.
  */
 import type { IceCandidate, MicStateMsg, MicStatus } from "@contracts";
 import type { CaptureErrorKind } from "./captureErrors";
@@ -31,6 +36,9 @@ export const TIMING = {
   /** Wait before the nth fresh connection in a row that never connected. */
   freshBackoffMs: [0, 2000, 4000, 8000, 15000] as readonly number[],
 } as const;
+
+/** Quick refusals (a hangup, a failed negotiation) in a row before giving up on audio for now. */
+export const SCORE_ONLY_AFTER_FAILURES = 3;
 
 export const MAX_ICE_RESTARTS = TIMING.restartWaitMs.length;
 
@@ -80,6 +88,11 @@ export interface MicMachineState {
   freshFailures: number;
   /** The host has heard this microphone at least once since it was turned on. */
   everConnected: boolean;
+  /**
+   * The audio connection could not be made (or restored): the room cannot hear this phone,
+   * but its pitch frames still count. Attempts continue slowly in the background.
+   */
+  scoreOnly: boolean;
   userMuted: boolean;
   holdToTalk: boolean;
   talkHeld: boolean;
@@ -107,6 +120,7 @@ export function initialMicState(overrides: Partial<MicMachineState> = {}): MicMa
     restarts: 0,
     freshFailures: 0,
     everConnected: false,
+    scoreOnly: false,
     userMuted: false,
     holdToTalk: false,
     talkHeld: false,
@@ -173,13 +187,19 @@ function canLink(s: MicMachineState): boolean {
   return s.wanted && s.capture.kind === "ready" && s.hubOpen && s.hostConnected && s.blocked === null;
 }
 
+/** Score-only is in effect: audio has been given up on for now and there is a host to score for. */
+export function inScoreOnly(s: MicMachineState): boolean {
+  return s.scoreOnly && s.wanted && s.hubOpen && s.hostConnected && s.phase !== "connected";
+}
+
 export function micStatus(s: MicMachineState): MicStatus {
   if (!s.wanted) return "off";
   switch (s.capture.kind) {
     case "ready":
-      return s.phase === "connected" ? "live" : "connecting";
+      if (s.phase === "connected") return "live";
+      return inScoreOnly(s) ? "score_only" : "connecting";
     case "lost":
-      return "connecting";
+      return inScoreOnly(s) ? "score_only" : "connecting";
     case "requesting":
       // First permission prompt: no slot is claimed until there is a microphone.
       return s.hasPc ? "connecting" : "off";
@@ -267,6 +287,7 @@ function retryFresh(s: MicMachineState, fx: MicEffect[]): void {
     s.phase = "idle";
     return;
   }
+  if (s.freshFailures >= SCORE_ONLY_AFTER_FAILURES) s.scoreOnly = true;
   const steps = TIMING.freshBackoffMs;
   const delay = steps[Math.min(s.freshFailures, steps.length) - 1];
   if (delay <= 0) {
@@ -296,7 +317,9 @@ function attemptRestart(s: MicMachineState, fx: MicEffect[]): void {
   s.phase = "recovering";
   if (!s.hubOpen) return; // cannot signal; a fresh connection follows when the hub is back
   if (s.restarts >= MAX_ICE_RESTARTS) {
+    // The ladder is used up: the room cannot hear this phone for now.
     fx.push({ type: "sendHangup", connId: s.connId, reason: "ice_failed" });
+    s.scoreOnly = true;
     retryFresh(s, fx);
     return;
   }
@@ -324,6 +347,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
       if (s.wanted && (s.capture.kind === "requesting" || s.capture.kind === "ready")) break;
       s.wanted = true;
       s.everConnected = false;
+      s.scoreOnly = false;
       s.freshFailures = 0;
       s.userMuted = false;
       s.talkHeld = false;
@@ -345,6 +369,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
       s.userMuted = false;
       s.talkHeld = false;
       s.everConnected = false;
+      s.scoreOnly = false;
       break;
     }
 
@@ -392,6 +417,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
       goIdle(s, fx);
       s.capture = { kind: "error", error: event.error };
       s.wanted = false;
+      s.scoreOnly = false;
       break;
     }
 
@@ -419,6 +445,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
       // and it has told the host that our old connection is gone.
       s.published = null;
       s.freshFailures = 0;
+      s.scoreOnly = false; // a new connection to the hub: the whole ladder gets another go
       scheduleLink(s, fx);
       break;
     }
@@ -439,9 +466,10 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
       s.hostEpoch = event.hostEpoch;
       if (!s.hubOpen) break;
       if (epochChanged) {
-        // A different host page: it has never heard of us.
+        // A different host page: it has never heard of us, and may be reachable where the last was not.
         s.published = null;
         s.freshFailures = 0;
+        s.scoreOnly = false;
         scheduleLink(s, fx);
       } else if (hostCameBack) {
         scheduleLink(s, fx);
@@ -480,6 +508,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
         goIdle(s, fx);
         releaseCapture(s, fx);
         s.wanted = false;
+        s.scoreOnly = false;
         s.blocked = "room_full";
         // Make sure the hub ends up with "off" even if one of our two messages got through.
         s.forcePublish = true;
@@ -499,6 +528,7 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
         s.restarts = 0;
         s.freshFailures = 0;
         s.everConnected = true;
+        s.scoreOnly = false;
       } else if (event.state === "disconnected") {
         if (s.phase === "connected" && !s.timers.grace) start(s, fx, "grace", TIMING.disconnectGraceMs);
       } else if (event.state === "failed") {
@@ -542,7 +572,9 @@ export function reduce(prev: MicMachineState, event: MicEvent): Transition {
             // The host answered but no route was found: that is what ICE restarts are for.
             attemptRestart(s, fx);
           } else {
+            // The host never answered: there is no audio connection to be had right now.
             if (s.hubOpen) fx.push({ type: "sendHangup", connId: s.connId, reason: "timeout" });
+            s.scoreOnly = true;
             retryFresh(s, fx);
           }
           break;

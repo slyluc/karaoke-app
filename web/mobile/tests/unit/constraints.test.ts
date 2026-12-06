@@ -21,19 +21,25 @@ describe("capture constraints", () => {
     expect(processingStillOn(reported)).toEqual(["noise suppression", "automatic volume"]);
   });
 
-  it("keeps unreported values as unknown for the screen, and fills the wire form from echo cancellation (Safari)", () => {
+  it("sends null for a setting the browser did not report, instead of guessing (Safari)", () => {
     const off = readReported({ echoCancellation: false, sampleRate: 48000 });
     expect(off.noiseSuppression).toBeNull();
     expect(off.autoGainControl).toBeNull();
-    expect(toWireConstraints(off)).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: false });
+    expect(toWireConstraints(off)).toEqual({ echoCancellation: false, noiseSuppression: null, autoGainControl: null });
     const on = readReported({ echoCancellation: true });
-    expect(toWireConstraints(on)).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+    expect(toWireConstraints(on)).toEqual({ echoCancellation: true, noiseSuppression: null, autoGainControl: null });
     expect(processingStillOn(on)).toEqual(["echo cancellation"]);
   });
 
-  it("assumes the browser default (on) when nothing is reported at all", () => {
-    expect(toWireConstraints(readReported(null))).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
-    expect(toWireConstraints(readReported({}))).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  it("sends three nulls when nothing is reported at all", () => {
+    expect(toWireConstraints(readReported(null))).toEqual({ echoCancellation: null, noiseSuppression: null, autoGainControl: null });
+    expect(toWireConstraints(readReported({}))).toEqual({ echoCancellation: null, noiseSuppression: null, autoGainControl: null });
+    // Something that is not a boolean is not a report either.
+    expect(toWireConstraints(readReported({ echoCancellation: "yes" } as unknown as MediaTrackSettings))).toEqual({
+      echoCancellation: null,
+      noiseSuppression: null,
+      autoGainControl: null,
+    });
   });
 });
 

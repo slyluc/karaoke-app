@@ -1,0 +1,119 @@
+{
+  "handoffVersion": 1,
+  "agent": "D",
+  "module": "web/mobile",
+  "milestone": "D6",
+  "status": "complete",
+  "contractsVersion": "1.1.0",
+  "summary": "The phone measures the pitch of its own singing and sends pitch.frames to the host five times a second (ten contiguous 20 ms frames, f0 in Hz with 0 for unvoiced or too quiet, rms per frame, startServerMs in server time), only while the microphone is on, not muted and a song is playing. It listens to the capture stream the microphone already holds through an AudioWorklet node that has no outputs, so nothing is connected to the speakers; the page still never produces sound. When the audio connection cannot be made or restored the phone reports mic.state score_only, says plainly that the room cannot hear it but it still scores, keeps sending frames, keeps trying in the background and returns to live when a connection works. Microphone settings the browser does not report are sent as null.",
+  "deliverables": [
+    { "path": "web/mobile/src/pitch/yin.ts", "description": "YIN pitch detector (first dip under threshold, parabolic interpolation on the raw difference function), pure, no allocation per call" },
+    { "path": "web/mobile/src/pitch/framer.ts", "description": "PitchFramer: DC blocker, thinning to about 16 kHz, 20 ms hop over a 40 ms span, level gate, batches of ten frames; SampleClock: sample count to wall-clock time" },
+    { "path": "web/mobile/src/pitch/worklet.ts", "description": "AudioWorkletProcessor 'karaoke-pitch' around the framer; never writes to an output. Built as its own file (dist/assets/worklet-*.js, 5.45 kB)" },
+    { "path": "web/mobile/src/pitch/protocol.ts", "description": "Messages between page and worklet" },
+    { "path": "web/mobile/src/pitch/engine.ts", "description": "PitchEngine: the only file that touches Web Audio. Context per capture, source -> worklet node with numberOfOutputs 0, suspend when idle, close with the capture, tap-to-start when blocked, watchdog with a silent fallback (gain 0 to the destination) for a browser that does not call an output-less worklet" },
+    { "path": "web/mobile/src/pitch/sender.ts", "description": "framesWanted (when frames are sent), capture delay estimate, the pitch.frames payload, the phone's own level reading" },
+    { "path": "web/mobile/src/mic/machine.ts", "description": "scoreOnly flag and its rules; micStatus returns score_only" },
+    { "path": "web/mobile/src/mic/view.ts", "description": "View kinds score-only and score-only-muted with headline SCORES and plain captions" },
+    { "path": "web/mobile/src/mic/constraints.ts", "description": "toWireConstraints sends null for a setting the browser did not report" },
+    { "path": "web/mobile/src/mic/controller.ts", "description": "stream store (the capture stream, handed to the engine); test hook score-only" },
+    { "path": "web/mobile/src/ui/MicTab.tsx", "description": "Score-only card with 'Try to connect again now', the phone's own level meter in score-only, 'Tap to start scoring'" },
+    { "path": "web/mobile/src/app.ts", "description": "Wires engine and sender; any tap unlocks a blocked audio context; refresh on returning to the foreground" },
+    { "path": "web/mobile/tests/unit/pitch.test.ts", "description": "55 tests: detector and framer on synthetic signals, batching, timestamps, SampleClock" },
+    { "path": "web/mobile/tests/unit/pitch-engine.test.ts", "description": "29 tests: engine against a fake audio context (graph, idle, blocked, stall fallback, failures) and the sender" },
+    { "path": "web/mobile/tests/unit/scoreonly.test.ts", "description": "21 tests: the score-only rules in the state machine, the view, and framesWanted" },
+    { "path": "web/mobile/tests/unit/no-audio-output.test.ts", "description": "Rewritten static scan (22 tests): Web Audio allowed in engine.ts only, and that file's graph pinned connection by connection" },
+    { "path": "web/mobile/tests/e2e/pitch.spec.ts", "description": "5 tests against the mock hub with the fake microphone" },
+    { "path": "web/mobile/tests/e2e/pitch-accuracy.spec.ts", "description": "1 test: fake microphone plays a generated file of sung-like notes; own browser launch" },
+    { "path": "web/mobile/tests/e2e/noaudio.spec.ts", "description": "Rewritten running-page check (2 tests): every audio node and connection recorded; plus the forced fallback" },
+    { "path": "web/mobile/tests/e2e/states.spec.ts", "description": "4 new state tests and screenshots 60-64" },
+    { "path": "web/mobile/tests/e2e-build/build.spec.ts", "description": "Production bundle: pitch frames flow, worklet file is in the build, audio graph is source -> worklet (0 outputs)" },
+    { "path": "web/mobile/README.md", "description": "Sections 'Pitch detection (D6)' and 'Score-only (D6)', new hooks, new iOS assumptions" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "pitch detection", "invoke": "http://localhost:5174/m/?t=dev with the host stand-in open and a song 'playing' (window.host.publishPlayback({trackId:'trk_demo00000001',status:'playing'}))", "description": "pitch.frames go to the host while the microphone is on and unmuted" },
+    { "kind": "page", "name": "test hooks", "invoke": "?debug=score-only | pitch-blocked | pitch-stall | no-pitch", "description": "Development builds only; table in src/lib/debug.ts" },
+    { "kind": "cli", "name": "pitch tests", "invoke": "cd web/mobile && npx vitest run tests/unit/pitch.test.ts tests/unit/pitch-engine.test.ts tests/unit/scoreonly.test.ts && npx playwright test tests/e2e/pitch.spec.ts tests/e2e/pitch-accuracy.spec.ts tests/e2e/noaudio.spec.ts", "description": "Everything specific to this milestone" }
+  ],
+  "exposed": {
+    "http": [],
+    "wsEmits": ["pitch.frames", "mic.state (status score_only; constraints fields may be null)"],
+    "wsConsumes": ["playback.state (status decides whether frames are sent)"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react==19.3.1", "react-dom==19.3.1"],
+    "system": ["Node 22", "Google Chrome installed (Playwright channel \"chrome\")", "uv (mock hub for tests)"],
+    "modules": ["contracts>=1.1.0 (MicConstraints with null)"],
+    "env": []
+  },
+  "verification": [
+    { "check": "Baseline before any change", "command": "npm ci && npm test && npm run build", "result": "pass", "evidence": "Tests 169 passed (169); dist/assets/index-CU676Lhs.js 312.62 kB | gzip: 96.08 kB" },
+    { "check": "Unit tests on the final D6 code", "command": "npm test", "result": "pass", "evidence": "Test Files 13 passed (13)  Tests 281 passed (281)" },
+    { "check": "Detector on synthetic signals: pure tones 80-1000 Hz at 48 k and 44.1 k within 3 cents (other rates within 5), harmonics, weak fundamental, vibrato, glide, silence, noise, too quiet, DC offset, notes outside the range", "command": "npx vitest run tests/unit/pitch.test.ts", "result": "pass", "evidence": "55 passed. One-off measurement: worst error over 80..1000 Hz in semitone steps: 0.88 cents at 48000 and at 44100" },
+    { "check": "Frame batching and timestamps (ten frames per batch, contiguous, exact at 44.1 k and 11.025 k, bursts of blocks, reset, missing blocks)", "command": "same file", "result": "pass", "evidence": "included in 55 passed" },
+    { "check": "Score-only state machine", "command": "npx vitest run tests/unit/scoreonly.test.ts", "result": "pass", "evidence": "21 passed" },
+    { "check": "Engine against a fake audio context, and the sender", "command": "npx vitest run tests/unit/pitch-engine.test.ts", "result": "pass", "evidence": "29 passed" },
+    { "check": "Static no-audio scan (adjusted, see contractDeviations/knownIssues for why)", "command": "npx vitest run tests/unit/no-audio-output.test.ts", "result": "pass", "evidence": "22 passed" },
+    { "check": "Whole end-to-end suite on the final D6 code", "command": "npm run test:e2e", "result": "pass", "evidence": "88 passed (9.0m)" },
+    { "check": "pitch.frames reach the host stand-in with plausible values and timestamps", "command": "pitch.spec.ts test 1", "result": "pass", "evidence": "[measurement] pitch.frames per second at the host: 5.00; age of the first frame on arrival: 220-222 ms; f0 [400,0,0,...] rms [0.3774,0.0999,0.0002,0,...]; times between beeps as stamped by the phone (true value 500 ms): 480, 500, 500, 500, 500, 500, 500, 500, 520" },
+    { "check": "No frames with no song, while paused, muted, hold-to-sing not held, after the song ended, microphone off; audio context suspended when idle and gone when off", "command": "pitch.spec.ts test 2", "result": "pass", "evidence": "included in 88 passed; engine state idle / context suspended asserted in each idle phase, state off / context null after turning off" },
+    { "check": "A host that never answers leads to score_only with frames still flowing; live again when the host answers", "command": "pitch.spec.ts test 3", "result": "pass", "evidence": "[measurement] score-only 12746 ms after turning the microphone on with a host that never answers; host saw mic.state connecting, score_only; room.state lists the phone as score_only" },
+    { "check": "A connection that drops and cannot be restored becomes score_only", "command": "pitch.spec.ts test 4", "result": "pass", "evidence": "mic.state sequence at the host: connecting, live, connecting, score_only; rtc.hangup {connId 1, reason ice_failed}" },
+    { "check": "Settings not reported by the browser go out as null and show 'not reported'", "command": "pitch.spec.ts test 5", "result": "pass", "evidence": "mic.state constraints {echoCancellation:false, noiseSuppression:null, autoGainControl:null} accepted by the hub and received by the host" },
+    { "check": "Accuracy through the real chain (Chrome fake microphone playing a file of sung-like notes)", "command": "npx playwright test tests/e2e/pitch-accuracy.spec.ts", "result": "pass", "evidence": "A3 220 Hz: median error 0.0 cents, 100 % within 10 cents; E4: -0.2; D3: -0.4; A4 with +-30 cents vibrato: median 3.1; note lengths by the phone's timestamps (true 1200 ms): 1200-1220; spacing (true 1500 ms): 1480-1520" },
+    { "check": "No audio output in a running page: no sound-making node, no gain node, the only connections are MediaStreamAudioSourceNode -> AudioWorkletNode with 0 outputs, nothing to AudioDestinationNode, one send-only transceiver, zero inbound packets; the recorder is shown to catch a connection to the destination", "command": "noaudio.spec.ts test 1", "result": "pass", "evidence": "included in 88 passed" },
+    { "check": "Forced fallback (pitch-stall): only path to the destination is a GainNode whose gain was 0 at connect time and is 0 afterwards", "command": "noaudio.spec.ts test 2", "result": "pass", "evidence": "included in 88 passed" },
+    { "check": "New states reachable, asserted, no sideways scrolling at 360 px, screenshotted", "command": "states.spec.ts", "result": "pass", "evidence": "43 PNGs in test-results/screens (60-score-only, 61-score-only-muted, 62-score-only-no-pitch, 63-tap-to-start-scoring, 64-live-song-playing); 60 and 63 viewed by the agent" },
+    { "check": "Production build and bundle smoke test, including pitch frames from the bundle", "command": "npm run test:e2e:build", "result": "pass", "evidence": "dist/assets/worklet-BYpAMoh6.js 5.45 kB; index-CLOPEstD.js 323.43 kB | gzip: 99.08 kB; 3 passed (24.7s)" },
+    { "check": "Servers stopped and ports free", "command": "netstat -ano | grep LISTENING | grep -E ':(8788|5174) '", "result": "pass", "evidence": "no output after the runs" }
+  ],
+  "measurements": {
+    "unitTests": 281,
+    "e2eTests": 88,
+    "e2eDurationMin": 9.0,
+    "detectorWorstErrorCentsPureTones80to1000Hz": 0.88,
+    "cpuMsPerSecondOfAudioOnDevPc": { "tone100Hz": 7.33, "tone440Hz": 2.3, "noise": 9.52, "silence": 0.85 },
+    "pitchFramesPerSecond": 5.0,
+    "frameAgeOnArrivalMs": "220-222 (200 ms of frames + 20 ms assumed capture delay + transport, loopback)",
+    "scoreOnlyAfterMsWithSilentHost": 12746,
+    "audioContextSampleRateOnDevPc": 192000,
+    "bundleJsKb": 323,
+    "bundleJsGzipKb": 99,
+    "workletKb": 5.45
+  },
+  "contractDeviations": [
+    "None on the wire. Frames are sent in every microphone status except off (connecting, live, score_only), because scores must not depend on the audio connection.",
+    "A frame's time is the middle of the 40 ms of sound it was measured on. startServerMs subtracts an estimated capture delay: getSettings().latency when the browser reports it, else 20 ms, plus 10 ms."
+  ],
+  "contractChangeRequests": [
+    { "schema": "README section 6 (prose)", "change": "Say when a phone switches to score_only and that pitch.frames are also sent while the status is connecting.", "reason": "Implemented here as: an offer unanswered for 12 s, a restart ladder used up, or three quick refusals in a row. The host should accept frames from a phone in any status but off.", "impact": "C (scoring), D" },
+    { "schema": "ws: PitchFrames", "change": "Consider stating which instant a frame's time refers to (here: the centre of its analysis span) and a nominal level below which f0 is 0 (here: rms 0.01).", "reason": "The host's latency compensation and its own quiet-gate depend on both.", "impact": "C, D" }
+  ],
+  "knownIssues": [
+    { "severity": "medium", "description": "The two 'no audio output' tests had to change, because the page now creates an AudioContext to listen. The static scan allows Web Audio in src/pitch/engine.ts only and pins that file's three connect() calls, its single use of .destination and its single gain (set to 0, never changed). The running-page test records every audio node and connection and requires that nothing reaches the destination. Every other check is as strict as before.", "workaround": "None needed; read tests/unit/no-audio-output.test.ts and tests/e2e/noaudio.spec.ts." },
+    { "severity": "medium", "description": "The engine has a fallback that connects the worklet node to the destination through a gain of 0, for a browser that does not call a worklet node without outputs. It is silent (the processor never writes to its output and the gain is 0) and it never triggers in Chrome, but it is a connection to the destination and it has not run on a real Safari.", "workaround": "If the project prefers no such path at all, delete anchor() and the watchdog branch in src/pitch/engine.ts; the engine then reports 'stalled' and that browser simply gets no scores." },
+    { "severity": "low", "description": "The level below which a frame is unvoiced (rms 0.01) and the capture delay (20 + 10 ms when the browser reports no latency) are estimates.", "workaround": "rms is sent with every frame; the host has its own latency setting and search window." },
+    { "severity": "low", "description": "On a phone that is score-only, every new hub connection or new host page starts the connection ladder again, so the status goes back to connecting for 12-19 s before returning to score_only. Frames keep flowing throughout.", "workaround": "None needed." },
+    { "severity": "low", "description": "With Chrome's fake microphone only two or three frames per beep are voiced (the beep is 20 ms long).", "workaround": "pitch-accuracy.spec.ts uses a file of longer notes." }
+  ],
+  "unverified": [
+    "Everything on a real phone. Only headless desktop Chrome 158 was run.",
+    "iPhone/Safari: that a worklet node with no outputs and no connection to the destination is called at all. If not, the silent fallback should take over after 2.5 s; neither has been seen on Safari.",
+    "iPhone/Safari: that the AudioContext starts without a tap while the page is capturing (otherwise 'Tap to start scoring' appears after 1.5 s and any tap starts it).",
+    "iPhone: whether creating the AudioContext right after the capture starts, or suspending/resuming it with each song, changes the audio session (route, buffer size) or causes an audible glitch in the microphone sound the room hears.",
+    "iPhone: the 'interrupted' context state after a call or Siri (handled by retrying resume; not observed).",
+    "iPhone/Android: Date.now() resolution inside the worklet, getSettings().latency being present, and the real capture delay; so the absolute accuracy of startServerMs on phones is unknown (on this PC: consistent to about +-20 ms).",
+    "Real singing: the detector was tested on synthetic tones (including harmonics, vibrato, glides) and on a synthetic 'sung' file through Chrome, never on a human voice, and never with karaoke music from loudspeakers in the same microphone.",
+    "CPU, battery and heat on a phone. On the development PC detection costs 2-10 ms per second of audio.",
+    "Sample rates other than 192 kHz in a real browser (this PC's audio device); 48 k, 44.1 k and others are covered by unit tests only.",
+    "The real host's scoring (Agent C, C8) consuming these frames: only the host stand-in received them.",
+    "ICE failure against a real network. Score-only was produced by a host stand-in that does not answer, and by one that drops its end."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": [
+    "D7: lyrics and scores on the microphone tab.",
+    "Orchestrator: when merging with Agent C's scoring, check on a real phone that scores arrive and that the host's latency compensation suits the phone's frame times.",
+    "Phase 4 with real phones: work through the (D6) rows of the README table 'What could only be assumed for iOS'."
+  ]
+}

@@ -102,6 +102,11 @@ export class MicController {
   readonly level: Store<LevelReading> = createStore<LevelReading>(NO_LEVEL);
   /** Local time at which the host connection last came up; 0 while it is not up. */
   readonly connectedAt: Store<number> = createStore<number>(0);
+  /**
+   * The capture stream while there is one. Pitch detection listens to this same stream:
+   * nothing else may call `getUserMedia`.
+   */
+  readonly stream: Store<MediaStream | null> = createStore<MediaStream | null>(null);
   /** Counts for tests and the diagnostics readout. */
   readonly counters = { getUserMediaCalls: 0, peerConnections: 0, offers: 0 };
 
@@ -114,7 +119,7 @@ export class MicController {
   private readonly queue: MicEvent[] = [];
   private draining = false;
 
-  private stream: MediaStream | null = null;
+  private captured: MediaStream | null = null;
   private track: MediaStreamTrack | null = null;
   private captureGeneration = 0;
   private link: Link | null = null;
@@ -143,7 +148,10 @@ export class MicController {
       }),
       hub.onDown(() => this.dispatch({ type: "HUB_CLOSED" })),
       hub.on("room.state", (room) => this.dispatch({ type: "ROOM", hostConnected: room.hostConnected, hostEpoch: room.hostEpoch })),
-      hub.on("rtc.answer", (answer) => this.dispatch({ type: "ANSWER", connId: answer.connId, sdp: answer.sdp })),
+      hub.on("rtc.answer", (answer) => {
+        if (this.deps.debug?.has("score-only")) return; // test hook: as if the host never answered
+        this.dispatch({ type: "ANSWER", connId: answer.connId, sdp: answer.sdp });
+      }),
       hub.on("rtc.ice", (ice) => this.dispatch({ type: "REMOTE_ICE", connId: ice.connId, candidate: ice.candidate })),
       hub.on("rtc.hangup", (hangup, envelope) =>
         this.dispatch({ type: "HANGUP", connId: hangup.connId, reason: hangup.reason, fromServer: envelope.from === "server" }),
@@ -381,7 +389,7 @@ export class MicController {
       this.dispatch({ type: "CAPTURE_FAILED", error: "missing" });
       return;
     }
-    this.stream = stream;
+    this.captured = stream;
     this.track = track;
     try {
       // Tells the encoder this is singing, not speech to be cleaned up.
@@ -406,13 +414,16 @@ export class MicController {
       settings = null;
     }
     this.dispatch({ type: "CAPTURE_OK", constraints: readReported(settings), systemMuted: track.muted === true });
+    // Only now, with the capture accepted, may anything else listen to it.
+    if (this.captured === stream) this.stream.set(stream);
   }
 
   private releaseCapture(): void {
     this.captureGeneration += 1;
-    const stream = this.stream;
-    this.stream = null;
+    const stream = this.captured;
+    this.captured = null;
     this.track = null;
+    this.stream.set(null);
     stopStream(stream);
   }
 
@@ -421,7 +432,7 @@ export class MicController {
   private openPc(connId: number): void {
     this.closePc();
     const track = this.track;
-    const stream = this.stream;
+    const stream = this.captured;
     if (!track || !stream) {
       this.dispatch({ type: "NEGOTIATION_FAILED", connId });
       return;

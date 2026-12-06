@@ -8,19 +8,24 @@ import { useStore } from "../lib/store";
 import { processingStillOn, type ReportedConstraints } from "../mic/constraints";
 import { effectiveMuted, type MicMachineState } from "../mic/machine";
 import { captureErrorCopy, micCaption, micHeadline, micView, type MicView } from "../mic/view";
+import type { PitchEngineState } from "../pitch/engine";
 import { useApp } from "./context";
 import { Switch, useTick } from "./controls";
 import { HandIcon, MicIcon, MicOffIcon, WarningIcon } from "./icons";
 import { PanicButton } from "./RemoteTab";
+import { SongPanel, useHasSong } from "./SongPanel";
 
 export function MicTab() {
   const app = useApp();
   const machine = useStore(app.mic.state);
   const view = micView(machine);
   const blocker = app.support.blocker;
+  const hasSong = useHasSong();
 
   return (
-    <div className="mic">
+    <div className="mic" data-song={hasSong || undefined}>
+      {/* First, and above the blocker cards: a phone without a microphone still gets the lyrics. */}
+      <SongPanel />
       {blocker ? (
         <BlockedCard blocker={blocker} />
       ) : (
@@ -51,7 +56,11 @@ function Hero({ machine, view }: { machine: MicMachineState; view: MicView }) {
       <span className="disc__ring" aria-hidden="true" />
       {busy && <span className="disc__spin" aria-hidden="true" />}
       <span className="disc__icon" aria-hidden="true">
-        {view.kind === "muted" || view.kind === "off" || view.kind === "error" || view.kind === "room-full" ? <MicOffIcon size={30} /> : <MicIcon size={30} />}
+        {view.kind === "muted" || view.kind === "score-only-muted" || view.kind === "off" || view.kind === "error" || view.kind === "room-full" ? (
+          <MicOffIcon size={30} />
+        ) : (
+          <MicIcon size={30} />
+        )}
       </span>
       <span className="disc__word" data-testid="mic-headline">
         {micHeadline(view.kind, machine.holdToTalk)}
@@ -153,9 +162,45 @@ function PrimaryAction({ machine, view }: { machine: MicMachineState; view: MicV
       return (
         <div className="action">
           {machine.holdToTalk ? <HoldToTalk held={machine.talkHeld} /> : <MuteButton muted={effectiveMuted(machine)} />}
+          {(view.kind === "score-only" || view.kind === "score-only-muted") && <ScoreOnlyCard />}
         </div>
       );
   }
+}
+
+/** Pitch cannot be measured in this browser (or stopped working): there is nothing to score with. */
+function pitchBroken(state: PitchEngineState): boolean {
+  return state === "unsupported" || state === "failed" || state === "stalled";
+}
+
+/** No audio connection: say so plainly, and say what still works. */
+function ScoreOnlyCard() {
+  const app = useApp();
+  const pitch = useStore(app.pitch.state);
+  const broken = pitchBroken(pitch);
+  return (
+    <div className="card card--warn" data-testid="score-only" data-scoring={broken ? "no" : "yes"}>
+      <h2>The room cannot hear this phone</h2>
+      {broken ? (
+        <p>
+          Its sound is not reaching the karaoke screen, and this browser cannot measure your singing either, so there are no scores from this phone. The remote
+          control and the song list still work.
+        </p>
+      ) : (
+        <p>
+          Its sound is not reaching the karaoke screen, so you will not come out of the speakers. Your singing is still measured on this phone and scored — sing
+          along!
+        </p>
+      )}
+      <p className="note">
+        The phone keeps trying in the background. This usually means the phone and the karaoke computer are on different Wi-Fi networks, or the router keeps
+        devices apart (a “guest” network does that).
+      </p>
+      <button type="button" className="btn btn--ghost" data-testid="score-only-retry" onClick={() => app.mic.resume()}>
+        Try to connect again now
+      </button>
+    </div>
+  );
 }
 
 function MuteButton({ muted }: { muted: boolean }) {
@@ -394,8 +439,10 @@ function Details({ machine, view }: { machine: MicMachineState; view: MicView })
   if (!machine.wanted || view.kind === "requesting") return null;
 
   const ready = machine.capture.kind === "ready";
+  const scoreOnly = view.kind === "score-only" || view.kind === "score-only-muted";
   return (
     <div className="details">
+      <PitchBlocked />
       {hostMuted && (view.kind === "live" || view.kind === "muted") && (
         <div className="card card--warn" data-testid="host-muted">
           <h2>Silenced from the karaoke screen</h2>
@@ -411,7 +458,7 @@ function Details({ machine, view }: { machine: MicMachineState; view: MicView })
         </div>
       )}
 
-      {ready && <LevelCard connected={machine.phase === "connected"} />}
+      {ready && (scoreOnly ? <OwnLevelCard /> : <LevelCard connected={machine.phase === "connected"} />)}
 
       <div className="row">
         <div className="row__text">
@@ -471,6 +518,54 @@ function LevelCard({ connected }: { connected: boolean }) {
         </p>
       )}
       {!connected && <p className="note">The meter starts when the karaoke screen hears you.</p>}
+    </section>
+  );
+}
+
+/** A browser that will not start audio processing without a tap: ask for that tap. */
+function PitchBlocked() {
+  const app = useApp();
+  const pitch = useStore(app.pitch.state);
+  if (pitch !== "blocked") return null;
+  return (
+    <div className="card card--warn" data-testid="pitch-blocked">
+      <h2>One more tap to keep score</h2>
+      <p>Your phone needs a tap before it lets this page listen for the notes you sing. The room can hear you either way.</p>
+      <button type="button" className="btn btn--primary" data-testid="pitch-unlock" onClick={() => app.pitch.unlock()}>
+        Tap to start scoring
+      </button>
+    </div>
+  );
+}
+
+/** Score-only has no host meter: show what this phone itself measures while a song plays. */
+function OwnLevelCard() {
+  const app = useApp();
+  const reading = useStore(app.pitchSender.reading);
+  const pitch = useStore(app.pitch.state);
+  const now = useTick(500, reading.at > 0);
+  const fresh = reading.at > 0 && now - reading.at < 1500;
+  const lit = fresh ? Math.round(meterPosition(reading.rms) * SEGMENTS) : 0;
+  return (
+    <section className="card meter" data-testid="own-level-card">
+      <div className="meter__head">
+        <span className="label">What this phone hears</span>
+        <span className="meter__delay" data-testid="own-pitch">
+          {fresh && reading.f0 > 0 ? `${Math.round(reading.f0)} Hz` : "—"}
+        </span>
+      </div>
+      <div className="meter__bar" data-testid="own-level-meter" data-lit={lit} role="meter" aria-label="Level measured on this phone" aria-valuemin={0} aria-valuemax={SEGMENTS} aria-valuenow={lit}>
+        {Array.from({ length: SEGMENTS }, (_, index) => (
+          <span key={index} className="meter__seg" data-on={index < lit || undefined} data-zone={index >= SEGMENTS - 3 ? "hot" : index >= SEGMENTS - 8 ? "warm" : "ok"} />
+        ))}
+      </div>
+      <p className="note">
+        {pitchBroken(pitch)
+          ? "This browser cannot measure your singing."
+          : fresh
+            ? "Measured on this phone and sent to the karaoke screen as numbers, for your score."
+            : "The meter moves while a song is playing and you are not muted."}
+      </p>
     </section>
   );
 }

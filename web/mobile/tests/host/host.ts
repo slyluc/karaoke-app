@@ -19,6 +19,7 @@ import {
   hubUrl,
   livePosition,
   type AnyEnvelope,
+  type HostSendable,
   type IceCandidate,
   type MicChannel,
   type MixerState,
@@ -425,6 +426,10 @@ const api = {
   },
   queueAdd(trackId: string): void {
     hub.send("queue.command", { action: "add", trackId, queueId: null, toIndex: null });
+  },
+  /** Send anything a host may send (the tests use it for `score.update` and `score.final`). */
+  send(type: string, payload: Record<string, unknown>, to: string | null = null): boolean {
+    return hub.send(type as HostSendable, payload as never, to);
   },
 };
 
