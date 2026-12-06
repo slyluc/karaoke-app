@@ -251,3 +251,104 @@ def test_online_lookup_misses_are_warnings(tmp_path: Path, monkeypatch: pytest.M
     assert stage.find_lyrics_online(params, io, 60.0) is None
     ((code, message),) = io.warnings
     assert code == "LRCLIB_MISS" and "listening" in message
+
+
+# --------------------------------------------------------------------------- unconfirmed runs (rate cap, weak anchors, voice)
+
+from karaoke_stagekit.lyrics_gaps import MAX_INTERPOLATED_WPS, VoiceActivity, line_rate  # noqa: E402
+from karaoke_stagekit.lyrics_text import LineWindow  # noqa: E402
+
+
+def _activity(duration: float, voiced: list[tuple[float, float]]) -> VoiceActivity:
+    frames = int(round(duration / 0.05))
+    return VoiceActivity(0.05, tuple(any(a <= (i + 0.5) * 0.05 < b for a, b in voiced) for i in range(frames)))
+
+
+def _window(index: int, text: str, estimate: tuple[float, float] | None, matched: int = 0, pad: float = 0.6) -> LineWindow:
+    w = LineWindow(index=index, text=text, words=text.split())
+    if estimate is not None:
+        w.estimate = estimate
+        w.start, w.end = max(0.0, estimate[0] - pad), estimate[1] + pad
+        w.anchored, w.matched = matched > 0, matched
+    return w
+
+
+def _rap_lines(count: int, words_per_line: int) -> list[str]:
+    return [" ".join(f"rap{line}x{k}" for k in range(words_per_line)) for line in range(count)]
+
+
+def _in_spans(t: float, spans: list[tuple[float, float]]) -> bool:
+    return any(a - 1e-6 <= t <= b + 1e-6 for a, b in spans)
+
+
+def test_weak_anchor_that_squeezes_a_rap_is_dropped_and_the_rap_spreads_over_the_singing() -> None:
+    """The first real song: 8 rap lines the transcript missed, then a short line that the
+    transcript matched in the middle of the rap (wrongly), then 16 s more of rapping."""
+    first, last, weak = "Hello darkness my old friend", "Because a vision softly creeping", "oh yeah come on"
+    rap = _rap_lines(8, 10)
+    # Truth: the rap runs 20-34 s, the short line follows it at 34.5 s, the next verse at 40 s.
+    aligner = FakeAligner([(10.0, first), (34.5, weak), (40.0, last)], word_sec=0.35)
+    windows = [_window(0, first, (10.0, 12.0), matched=5)]
+    windows += [_window(1 + i, text, None) for i, text in enumerate(rap)]
+    windows += [_window(9, weak, (24.0, 25.4), matched=2), _window(10, last, (40.0, 42.0), matched=5)]
+    singing = [(10.0, 11.6), (20.0, 36.0), (40.0, 42.0)]
+    io = Io()
+    lines = stage.time_lines_from_windows(aligner, windows, 60.0, io, SPAN, _activity(60.0, singing))
+    fixed = repair_lines(lines, 60.0)
+    assert check_lines(fixed, 60.0) == []
+    assert texts(fixed) == [first, *rap, weak, last]
+    # The confirmed lines stay where they are sung, with the aligner's confidence.
+    assert fixed[0]["start"] == pytest.approx(10.0) and fixed[-1]["start"] == pytest.approx(40.0)
+    assert all(w["confidence"] == 0.95 for w in fixed[-1]["words"])
+    # The weak line no longer caps the rap: rap and weak line share the 16 s of singing.
+    guessed = fixed[1:10]
+    assert all(w["confidence"] == stage.INTERPOLATED_CONFIDENCE for line in guessed for w in line["words"])
+    assert guessed[0]["start"] >= 20.0 - 1e-6 and guessed[-1]["end"] <= 36.0 + 1e-6
+    assert all(line_rate(line["words"]) <= MAX_INTERPOLATED_WPS + 1e-6 for line in guessed)
+    assert all(_in_spans(w["start"], singing) for line in guessed for w in line["words"])
+    assert any("weak anchor" in entry for entry in io.logs)
+
+
+def test_strong_anchor_is_kept_even_when_the_run_before_it_is_tight() -> None:
+    first, last = "Hello darkness my old friend", "Because a vision softly creeping"
+    rap = _rap_lines(3, 10)  # 30 words, but only 4 s of room before a well-confirmed line
+    aligner = FakeAligner([(10.0, first), (16.0, last)])
+    windows = [_window(0, first, (10.0, 12.0), matched=5)]
+    windows += [_window(1 + i, text, None) for i, text in enumerate(rap)]
+    windows += [_window(4, last, (16.0, 18.0), matched=5)]
+    lines = stage.time_lines_from_windows(aligner, windows, 60.0, Io(), SPAN, _activity(60.0, [(10.0, 30.0)]))
+    fixed = repair_lines(lines, 60.0)
+    assert check_lines(fixed, 60.0) == []
+    assert fixed[-1]["start"] == pytest.approx(16.0) and all(w["confidence"] == 0.95 for w in fixed[-1]["words"])
+    assert fixed[3]["end"] <= 16.0 + 1e-6
+
+
+def test_lines_before_the_first_confirmed_line_are_not_packed_at_the_start() -> None:
+    """The intro of the first real song: 4 lines (24 words) nothing confirmed, first confirmed line at 30 s."""
+    intro = [" ".join(f"intro{line}x{k}" for k in range(6)) for line in range(4)]
+    first = "Hello darkness my old friend"
+    aligner = FakeAligner([(30.0, first)])
+    windows = [_window(i, text, None) for i, text in enumerate(intro)] + [_window(4, first, (30.0, 32.0), matched=5)]
+    singing = [(0.2, 2.9), (9.6, 12.2), (16.4, 18.7), (24.7, 27.3), (30.0, 32.5)]
+    lines = stage.time_lines_from_windows(aligner, windows, 60.0, Io(), SPAN, _activity(60.0, singing))
+    fixed = repair_lines(lines, 60.0)
+    assert check_lines(fixed, 60.0) == []
+    guessed = fixed[:4]
+    assert all(line_rate(line["words"]) <= MAX_INTERPOLATED_WPS + 1e-6 for line in guessed)
+    assert guessed[-1]["end"] - guessed[0]["start"] > 20.0  # spread over the sung parts of the intro
+    assert all(_in_spans(w["start"], singing) for line in guessed for w in line["words"])
+    assert fixed[4]["start"] == pytest.approx(30.0)
+
+
+def test_rate_cap_holds_without_voice_activity() -> None:
+    first, weak = "Hello darkness my old friend", "oh yeah"
+    rap = _rap_lines(6, 10)  # 60 words need 10 s at the cap; the weak line leaves 4 s
+    aligner = FakeAligner([(10.0, first)])
+    windows = [_window(0, first, (10.0, 12.0), matched=5)]
+    windows += [_window(1 + i, text, None) for i, text in enumerate(rap)]
+    windows += [_window(7, weak, (16.0, 16.8), matched=1)]
+    lines = stage.time_lines_from_windows(aligner, windows, 40.0, Io(), SPAN)
+    fixed = repair_lines(lines, 40.0)
+    assert check_lines(fixed, 40.0) == []
+    assert all(line_rate(line["words"]) <= MAX_INTERPOLATED_WPS + 1e-6 for line in fixed[1:])
+    assert fixed[-1]["start"] > 16.8  # the weak line moved after the rap

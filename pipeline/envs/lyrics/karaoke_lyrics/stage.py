@@ -11,7 +11,10 @@ How they are timed (always one line at a time, see ``align.py``):
 * synced LRCLIB lines  -> each line's timestamp gives a padded window; words are aligned inside it
 * pasted / plain lines -> transcribe, match the transcript to the lines word by word to get
                           rough windows, align each line inside its window; lines without an
-                          anchor are interpolated between their neighbours with low confidence;
+                          anchor are interpolated between their neighbours with low confidence,
+                          over the time the lead vocal is sounding and never faster than a
+                          plausible rate (weak anchors that would cause a squeeze are dropped,
+                          see ``karaoke_stagekit.lyrics_gaps``);
                           if matching fails badly, the whole text is aligned against the whole
                           song in one pass (chunked emissions)
 * transcription        -> each Whisper segment is aligned, then words are grouped into lines
@@ -39,6 +42,16 @@ from pathlib import Path
 from typing import Any
 
 from karaoke_stagekit import lrclib
+from karaoke_stagekit.lyrics_gaps import (
+    Side,
+    VoiceActivity,
+    is_weak_anchor,
+    place_run,
+    plausible_aligned_line,
+    run_fits,
+    seconds_needed,
+    voiced_seconds,
+)
 from karaoke_stagekit.lyrics_text import (
     decide_status,
     group_words_into_lines,
@@ -52,6 +65,7 @@ from karaoke_stagekit.lyrics_text import (
 from karaoke_stagekit.proto import StageFailure, StageIO, looks_like_oom, run_stage_main
 
 SAMPLE_RATE = 16000
+ACTIVITY_FRAME_SEC = 0.05  # voice-activity frames for placing unconfirmed lines
 SILENCE_RMS = 3e-4  # about -70 dBFS: nothing to transcribe
 MATCH_FAILED_BELOW = 0.25  # fraction of lyric words found in the transcript
 ACCEPT_UNANCHORED_SCORE = 0.5
@@ -184,68 +198,184 @@ def time_transcript(aligner: Any, segments: list[dict[str, Any]], duration: floa
     return words, breaks
 
 
-def time_lines_from_windows(aligner: Any, windows: list[Any], duration: float, io: StageIO, span: tuple[float, float]) -> list[dict[str, Any]]:
+def place_unconfirmed_run(
+    aligner: Any,
+    run: list[Any],
+    gap_start: float,
+    gap_end: float,
+    activity: VoiceActivity | None,
+    side: Side | None,
+) -> list[list[dict[str, Any]]]:
+    """Time a run of unconfirmed lines inside ``[gap_start, gap_end]``.
+
+    The run is first aligned as one piece of text against the whole gap: a line that scores
+    well there, at a plausible rate, is kept (with capped confidence). The other lines are
+    spread over the voiced time between the kept lines (``place_run``) with low confidence.
+    A kept line that would squeeze the guessed lines before it is not kept after all.
+    """
+    words = [word for w in run for word in w.words]
+    search_from = max(0.0, gap_start - 0.05)
+    joint, _ = time_words_in_window(aligner, words, search_from, max(gap_end, search_from)) if words else (None, 0.0)
+    found: dict[int, list[dict[str, Any]]] = {}
+    offset = 0
+    for k, w in enumerate(run):
+        count = len(w.words)
+        part = joint[offset : offset + count] if joint is not None else None
+        offset += count
+        scores = [x["confidence"] for x in part if x["confidence"] is not None] if part else []
+        if (
+            part
+            and scores
+            and sum(scores) / len(scores) >= ACCEPT_UNANCHORED_SCORE
+            and float(part[0]["start"]) >= gap_start - 0.05
+            and float(part[-1]["end"]) <= gap_end + 0.05
+            and plausible_aligned_line(part)
+        ):
+            for word in part:  # fits well, but nothing in the transcript confirmed the place
+                word["confidence"] = min(word["confidence"] or 0.0, 0.6)
+            found[k] = part
+
+    out: list[list[dict[str, Any]]] = [[] for _ in run]
+    pending: list[int] = []
+    cursor = gap_start
+    placed_any = False
+
+    def flush(until: float, last: bool) -> None:
+        nonlocal cursor
+        if not pending:
+            return
+        if last:
+            sub_side = "start" if placed_any else side
+        else:
+            sub_side = "start" if placed_any or side == "start" else "end"
+        parts = place_run([run[k].words for k in pending], cursor, until, activity, confidence=INTERPOLATED_CONFIDENCE, side=sub_side)
+        for k, part in zip(pending, parts):
+            out[k] = part
+        pending.clear()
+
+    for k in range(len(run)):
+        part = found.get(k)
+        if part is not None:
+            first = float(part[0]["start"])
+            n_pending = sum(len(run[j].words) for j in pending)
+            if first >= cursor - 0.05 and run_fits(n_pending, cursor, first, activity):
+                flush(first, last=False)
+                out[k] = part
+                cursor = max(cursor, float(part[-1]["end"]))
+                placed_any = True
+                continue
+        pending.append(k)
+    flush(gap_end, last=True)
+    return out
+
+
+def time_lines_from_windows(
+    aligner: Any,
+    windows: list[Any],
+    duration: float,
+    io: StageIO,
+    span: tuple[float, float],
+    activity: VoiceActivity | None = None,
+) -> list[dict[str, Any]]:
     """Pasted lyrics: align each line inside its rough window, in order.
 
     A line the transcript confirmed (*anchored*) is aligned inside its own padded window.
-    A run of lines the transcript did not confirm is aligned as one piece of text in the
-    whole stretch between the confirmed lines around it: a line that scores well there is
-    kept (with capped confidence), the others are placed between their neighbours with
-    low confidence.
+    A run of lines the transcript did not confirm is placed in the whole stretch between
+    the confirmed lines around it (``place_unconfirmed_run``). Guessed words never go
+    faster than ``MAX_INTERPOLATED_WPS``: when a run does not fit before the next confirmed
+    line at that rate and that line is weak (``is_weak_anchor``), the line joins the run and
+    the stretch is extended to the next trustworthy line or the end of the song. An
+    anchored line the aligner cannot time at all is unconfirmed too.
+
+    ``activity`` (the lead vocal's voice activity) decides where in a stretch guessed words
+    go; without it the whole stretch counts as sung.
     """
     lines: list[dict[str, Any]] = []
     cursor = 0.0
     total = max(1, len(windows))
+    demoted: set[int] = set()
 
     def place_by_estimate(window: Any, not_before: float, not_after: float) -> list[dict[str, Any]]:
         estimate = window.estimate or (not_before, not_after)
-        lo = min(max(float(estimate[0]), not_before), max(not_before, not_after - 0.05 * len(window.words)))
-        hi = max(min(float(estimate[1]), not_after), lo + 0.05 * len(window.words))
+        minimum = seconds_needed(len(window.words))
+        lo = min(max(float(estimate[0]), not_before), max(not_before, not_after - minimum))
+        hi = max(min(float(estimate[1]), not_after), lo + minimum)
         return spread_words(window.words, lo, min(hi, duration), INTERPOLATED_CONFIDENCE)
 
+    def align_anchor(window: Any, not_before: float) -> tuple[list[dict[str, Any]] | None, float]:
+        """The anchored line's own alignment, or (None, 0) when the aligner cannot time it."""
+        lo = max(float(window.start), not_before - 0.05)
+        hi = max(float(window.end), lo)
+        timed, score = time_words_in_window(aligner, window.words, lo, hi)
+        if timed is None or score < 0.05:
+            return None, 0.0
+        return timed, score
+
+    def unconfirmed(i: int) -> bool:
+        return not windows[i].anchored or i in demoted
+
+    def commit(window: Any, timed: list[dict[str, Any]]) -> None:
+        nonlocal cursor
+        if timed:
+            cursor = max(cursor, float(timed[-1]["end"]))
+            lines.append({"text": window.text, "words": timed})
+
     index = 0
-    while index < len(windows):
+    n = len(windows)
+    while index < n:
         window = windows[index]
-        if window.anchored:
-            lo = max(float(window.start), cursor - 0.05)
-            hi = max(float(window.end), lo)
-            timed, score = time_words_in_window(aligner, window.words, lo, hi)
-            if timed is None or score < 0.05:
-                timed = place_by_estimate(window, cursor, duration)
-            if timed:
-                cursor = max(cursor, float(timed[-1]["end"]))
-                lines.append({"text": window.text, "words": timed})
+        if not unconfirmed(index):
+            timed, _ = align_anchor(window, cursor)
+            if timed is None and aligner is not None:
+                demoted.add(index)  # nothing to time it by: it joins the unconfirmed lines
+                continue
+            commit(window, timed or place_by_estimate(window, cursor, duration))
             index += 1
             io.progress(span[0] + (span[1] - span[0]) * index / total, f"timing line {index} of {total}")
             continue
 
-        # A run of unconfirmed lines: search the whole stretch up to the next confirmed line.
+        # A run of unconfirmed lines, up to the next confirmed line that can hold it back.
+        gap_start = cursor
         stop = index
-        while stop < len(windows) and not windows[stop].anchored:
+        while stop < n and unconfirmed(stop):
             stop += 1
+        next_timed: list[dict[str, Any]] | None = None
+        while stop < n:
+            candidate = windows[stop]
+            timed, score = align_anchor(candidate, cursor)
+            if timed is None and aligner is None:
+                timed, score = place_by_estimate(candidate, cursor, duration), 0.0
+            run_words = sum(len(windows[i].words) for i in range(index, stop))
+            if timed is not None:
+                anchor_start = float(timed[0]["start"])
+                weak = is_weak_anchor(len(candidate.words), score, int(getattr(candidate, "matched", 0) or 0))
+                if run_fits(run_words, gap_start, anchor_start, activity) or not weak:
+                    next_timed = timed
+                    break
+                io.log(
+                    f"line {stop + 1}: weak anchor at {anchor_start:.1f} s (words={len(candidate.words)}, "
+                    f"matched={candidate.matched}, score={score:.2f}) would squeeze {run_words} guessed words "
+                    f"into {voiced_seconds(activity, gap_start, anchor_start):.1f} s of singing: treated as unconfirmed"
+                )
+            demoted.add(stop)
+            stop += 1
+            while stop < n and unconfirmed(stop):
+                stop += 1
+        gap_end = float(next_timed[0]["start"]) if next_timed else duration
         run = windows[index:stop]
-        gap_end = duration
-        if stop < len(windows) and windows[stop].estimate:
-            gap_end = min(duration, float(windows[stop].estimate[0]) + 0.3)
-        gap_start = max(0.0, cursor - 0.05)
-        words = [word for w in run for word in w.words]
-        joint, _ = time_words_in_window(aligner, words, gap_start, max(gap_end, gap_start))
-        offset = 0
-        for w in run:
-            count = len(w.words)
-            part = joint[offset : offset + count] if joint is not None else None
-            offset += count
-            scores = [x["confidence"] for x in part if x["confidence"] is not None] if part else []
-            if part and scores and sum(scores) / len(scores) >= ACCEPT_UNANCHORED_SCORE and float(part[0]["start"]) >= cursor - 0.05:
-                for word in part:  # fits well, but nothing in the transcript confirmed the place
-                    word["confidence"] = min(word["confidence"] or 0.0, 0.6)
-                timed = part
-            else:
-                timed = place_by_estimate(w, cursor, gap_end)
-            if timed:
-                cursor = max(cursor, float(timed[-1]["end"]))
-                lines.append({"text": w.text, "words": timed})
+        has_before, has_after = bool(lines), next_timed is not None
+        side: Side | None = "start" if has_before else ("end" if has_after else None)
+        run_words = sum(len(w.words) for w in run)
+        io.log(
+            f"lines {index + 1}-{stop}: {run_words} unconfirmed words in {gap_start:.1f}-{gap_end:.1f} s "
+            f"({voiced_seconds(activity, gap_start, gap_end):.1f} s of singing)"
+        )
+        for w, timed in zip(run, place_unconfirmed_run(aligner, run, gap_start, gap_end, activity, side)):
+            commit(w, timed)
         index = stop
+        if next_timed is not None:
+            commit(windows[stop], next_timed)
+            index = stop + 1
         io.progress(span[0] + (span[1] - span[0]) * index / total, f"timing line {index} of {total}")
     return lines
 
@@ -301,6 +431,19 @@ def time_lines_from_lrc(aligner: Any, synced: list[tuple[float, str]], duration:
             lines.append({"text": text, "words": timed})
         io.progress(span[0] + (span[1] - span[0]) * (index + 1) / total, f"timing line {index + 1} of {total}")
     return lines
+
+
+def voice_activity(audio: Any) -> VoiceActivity:
+    """Where the lead vocal (16 kHz mono float array) is sounding, in ACTIVITY_FRAME_SEC frames."""
+    import numpy as np
+
+    frame = int(ACTIVITY_FRAME_SEC * SAMPLE_RATE)
+    count = len(audio) // frame
+    if count == 0:
+        return VoiceActivity(ACTIVITY_FRAME_SEC, ())
+    blocks = np.asarray(audio[: count * frame], dtype=np.float64).reshape(count, frame)
+    levels = np.sqrt(np.mean(np.square(blocks), axis=1))
+    return VoiceActivity.from_levels(levels.tolist(), ACTIVITY_FRAME_SEC)
 
 
 # --------------------------------------------------------------------------- models
@@ -528,7 +671,7 @@ def run(params: dict[str, Any], io: StageIO) -> dict[str, Any]:
                 lines = [{"text": w.text, "words": spread_words(w.words, w.estimate[0], w.estimate[1], INTERPOLATED_CONFIDENCE)} for w in windows if w.estimate]
                 mode = "provided-spread"
         else:
-            lines = time_lines_from_windows(aligner, windows, duration, io, span)
+            lines = time_lines_from_windows(aligner, windows, duration, io, span, voice_activity(audio))
         timings["align"] = round(time.perf_counter() - t0, 2)
         if not lines:
             io.warning("ALIGNMENT_FAILED", "The lyrics could not be timed to the song. It will play without lyrics; you can time them in the lyric editor.")
