@@ -92,6 +92,8 @@ State at the pause (all three confirmed, trees clean):
 
 - 2026-12-06 ~13:45: **resumed at the owner's request, on Opus 5.5 only** (owner: "don't use Fable anymore, at max use Opus 5.5"). Orchestrator session switched to Opus 5.5; three fresh agents started with `model: opus` in the same worktrees, each reading its progress file first. Commit trailer is now `Co-Authored-By: Claude Opus 5.5`. Resume check re-created (`17,47 * * * *`, session-only). Decision taken on the owner's open question, as the default: keep the silent gain-0 pitch fallback on the phone, documented.
 
+- 2026-12-06: `pipeline-rap` merged into `main` (`01bfc79`); 169 non-GPU pipeline tests pass on main. The owner's song `trk_rpc9kfc05fqt` in `data/library` is **not yet re-aligned**: the current karaoke screen has no re-align button (that arrives with the C7 editor), so it needs either the editor merge or `POST /api/tracks/trk_rpc9kfc05fqt/realign` with the pasted text while the server runs.
+
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
 Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).
