@@ -12,11 +12,13 @@ interface LibraryViewProps {
   currentTrackId?: string | null;
   onSing?: (track: TrackSummary) => void;
   onQueue?: (track: TrackSummary) => void;
+  /** Open the lyric editor on a song. */
+  onEdit?: (track: TrackSummary) => void;
   /** Extra panels for the side column (the queue), above the jobs. */
   side?: ReactNode;
 }
 
-export function LibraryView({ currentTrackId = null, onSing, onQueue, side }: LibraryViewProps) {
+export function LibraryView({ currentTrackId = null, onSing, onQueue, onEdit, side }: LibraryViewProps) {
   const controller = useController();
   const tracks = useApp((s) => s.tracks);
   const tracksError = useApp((s) => s.tracksError);
@@ -108,6 +110,7 @@ export function LibraryView({ currentTrackId = null, onSing, onQueue, side }: Li
                 current={track.id === currentTrackId}
                 onSing={onSing}
                 onQueue={onQueue}
+                onEdit={onEdit}
                 onDelete={setDoomed}
               />
             ))}

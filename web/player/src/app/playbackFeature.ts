@@ -18,6 +18,9 @@ export interface LoadRequest {
   requestedBy?: string | null;
 }
 
+/** What happened to the transport, for features that follow it (scoring). */
+export type TransportEvent = "load" | "play" | "pause" | "seek" | "stop" | "ended";
+
 const TICK_MS = 1000;
 /** A nudge is saved once the buttons have been left alone for this long. */
 const OFFSET_SAVE_DELAY_MS = 700;
@@ -35,11 +38,25 @@ export class PlaybackFeature {
   private offsetTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while the offset on screen differs from what the server has. */
   private offsetDirty = false;
+  /** The save of the latest nudge, so others can wait for it to land. */
+  private offsetSave: Promise<void> = Promise.resolve();
 
   /** Called when a song ended by itself (the queue feature decides what comes next). */
   onSongEnded: (() => void) | null = null;
   /** Called when there is nothing loaded and someone pressed play. Return true if handled. */
   onPlayWithNothingLoaded: (() => boolean) | null = null;
+
+  private transportListeners = new Set<(event: TransportEvent) => void>();
+
+  /** Follow every change of the transport. Returns the function that stops following. */
+  onTransport(listener: (event: TransportEvent) => void): () => void {
+    this.transportListeners.add(listener);
+    return () => this.transportListeners.delete(listener);
+  }
+
+  private emit(event: TransportEvent): void {
+    for (const listener of this.transportListeners) listener(event);
+  }
 
   constructor(private readonly core: Core) {}
 
@@ -73,6 +90,7 @@ export class PlaybackFeature {
     this.playWhenLoaded = options.autoplay ?? false;
     this.setView({ ...idlePlayback(), trackId, status: "loading", requestedBy: options.requestedBy ?? null });
     this.publish();
+    this.emit("load");
 
     try {
       const track = await api.getTrack(trackId, abort.signal);
@@ -133,6 +151,7 @@ export class PlaybackFeature {
     this.setView({ status: "playing" });
     this.startTicker();
     this.publish();
+    this.emit("play");
   }
 
   pause(): void {
@@ -145,6 +164,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "paused" });
     this.publish();
+    this.emit("pause");
   }
 
   toggle(): void {
@@ -162,6 +182,7 @@ export class PlaybackFeature {
     engine.seek(positionSec);
     if (this.view.status === "ended") this.setView({ status: "paused" });
     this.publish();
+    this.emit("seek");
   }
 
   seekBy(deltaSec: number): void {
@@ -191,6 +212,7 @@ export class PlaybackFeature {
     if (this.view.status === "idle" && this.view.trackId === null) return;
     this.setView(idlePlayback());
     this.publish();
+    this.emit("stop");
   }
 
   /** End the current song where it stands (used by "next" when nothing is queued). */
@@ -202,6 +224,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "ended" });
     this.publish();
+    this.emit("ended");
   }
 
   // ------------------------------------------------------------------ lyric timing
@@ -222,8 +245,33 @@ export class PlaybackFeature {
     this.offsetTimer = setTimeout(() => {
       this.offsetTimer = null;
       const current = this.view.track;
-      if (current) void this.saveOffset(current, this.view.offsetMs);
+      if (current) this.offsetSave = this.saveOffset(current, this.view.offsetMs);
     }, OFFSET_SAVE_DELAY_MS);
+  }
+
+  /**
+   * Resolves once a nudge that is still on its way to the server has landed (or failed).
+   * The lyric editor waits for this before it reads the track, so its own save is not
+   * based on a revision that is about to be replaced.
+   */
+  async settleOffset(): Promise<void> {
+    this.flushOffset();
+    await this.offsetSave;
+  }
+
+  /**
+   * The lyric editor saved (or re-timed) the lyrics of this track: show them on the stage
+   * right away and tell the phones (`lyricsRevision` changed). Nothing else about the
+   * song on stage changes.
+   */
+  adoptTrack(track: Track): void {
+    if (this.view.trackId !== track.id || !this.view.track) return;
+    // A nudge made before the edit must not be written over it afterwards.
+    if (this.offsetTimer) clearTimeout(this.offsetTimer);
+    this.offsetTimer = null;
+    this.offsetDirty = false;
+    this.setView({ track, offsetMs: track.lyrics.offsetMs });
+    this.publish();
   }
 
   /** A track's document changed on the server (lyrics edited or re-timed elsewhere): pick it up. */
@@ -248,7 +296,7 @@ export class PlaybackFeature {
     clearTimeout(this.offsetTimer);
     this.offsetTimer = null;
     const track = this.view.track;
-    if (track) void this.saveOffset(track, this.view.offsetMs);
+    if (track) this.offsetSave = this.saveOffset(track, this.view.offsetMs);
   }
 
   private async saveOffset(track: Track, offsetMs: number, attempt = 0): Promise<void> {
@@ -317,6 +365,7 @@ export class PlaybackFeature {
     this.stopTicker();
     this.setView({ status: "ended" satisfies PlaybackStatus });
     this.publish();
+    this.emit("ended");
     this.onSongEnded?.();
   }
 

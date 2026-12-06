@@ -1,0 +1,74 @@
+{
+  "handoffVersion": 1,
+  "agent": "C",
+  "module": "web/player",
+  "milestone": "C7",
+  "status": "complete",
+  "contractsVersion": "1.1.0",
+  "summary": "The host page has a lyric editor: open it from a library row, from the stage (pencil or E), or from the invitation shown on needs_review / none songs. Text edits keep the timing of unchanged words; split, join, add, delete; tap-along by line or word (holding the key sets the end), keyboard nudges for a line or a word, the whole-song offset; preview with the stage's own lyric component, play from a line and loop it; paste lyrics into an empty song; 'time it automatically' runs POST /realign as a job with progress; save with baseRevision, repaired and validated so an invalid document is never sent, with 409 (both versions offered) and 422 (plain words) handled; undo/redo; unsaved changes are never lost silently. The stage picks up saved lyrics without a reload and phones are told through playback.state.lyricsRevision.",
+  "deliverables": [
+    { "path": "web/player/src/editor/doc.ts", "description": "Pure document operations: text edit (LCS keeps timing), split, join, add, delete, nudge line/word, tap by line/word incl. key release, repair, validate against the track rules, confidence grades" },
+    { "path": "web/player/src/editor/history.ts", "description": "Undo/redo with merged steps (one undo takes a whole tap run back)" },
+    { "path": "web/player/src/app/editorFeature.ts", "description": "Open/close, selection, text and timing operations, listening through playbackFeature, loop, tap-along, save with 409/422 handling, re-align job, remote-change detection" },
+    { "path": "web/player/src/ui/editor/", "description": "EditorScreen, LineList, EditorSide, useEditorKeys" },
+    { "path": "web/player/src/styles/editor.css", "description": "Editor styles" },
+    { "path": "web/player/src/app/playbackFeature.ts", "description": "settleOffset(), adoptTrack() hooks for the editor" },
+    { "path": "web/player/src/app/queueFeature.ts", "description": "holdAutoAdvance() so the queue does not move on while editing" },
+    { "path": "web/player/tests/unit/editor.test.ts", "description": "33 Vitest tests incl. a property test: 400 seeds x 40 random operations, every result checked against the track rules with zero slack" },
+    { "path": "web/player/tests/e2e/editor.spec.ts", "description": "18 Playwright tests against the mock hub" },
+    { "path": "web/player/tests/e2e/build.spec.ts", "description": "Smoke test now ignores the expected 404 of /api/tv (the owner's TV feature; the mock hub has no such route)" },
+    { "path": "web/player/README.md", "description": "Section 'The lyric editor' and the editor keys" }
+  ],
+  "entrypoints": [
+    { "kind": "page", "name": "lyric editor", "invoke": "cd web/player && npm run mock, npm run dev, open http://127.0.0.1:5173, pencil on a song row", "description": "The editor against the mock hub" },
+    { "kind": "cli", "name": "all checks", "invoke": "cd web/player && npm run build && npm test && npm run test:e2e && npm run test:build", "description": "Type-check + build, Vitest, Playwright, smoke test of the build" }
+  ],
+  "exposed": {
+    "http": [
+      { "method": "GET", "path": "/api/tracks/{id}", "response": "Track" },
+      { "method": "PUT", "path": "/api/tracks/{id}/lyrics", "response": "Track" },
+      { "method": "POST", "path": "/api/tracks/{id}/realign", "response": "Job" },
+      { "method": "GET", "path": "/api/jobs/{id}", "response": "Job" }
+    ],
+    "wsEmits": ["playback.state (lyricsRevision after a save)"],
+    "wsConsumes": ["tracks.changed", "job.progress", "job.updated", "job.completed", "job.failed"],
+    "cli": []
+  },
+  "dependencies": {
+    "runtime": ["react@19", "react-dom@19 (unchanged)"],
+    "system": ["Desktop Chrome for the host page", "Node 22 + npm", "uv for the mock hub"],
+    "modules": ["contracts>=1.1.0"],
+    "env": []
+  },
+  "verification": [
+    { "check": "npm run build (tsc + vite) on the C7 code", "command": "npm run build", "result": "pass", "evidence": "dist/assets/index-DAS8cYlu.js 404.04 kB │ gzip: 123.60 kB ✓ built in 2.79s" },
+    { "check": "npm test", "command": "npm test", "result": "pass", "evidence": "Test Files  10 passed (10)  Tests  164 passed (164)  (146 C7-era tests plus 18 scoring tests of C8 whose untracked files were already present)" },
+    { "check": "Whole Playwright suite on the C7 code (C8 changes to tracked files stashed during the run)", "command": "npx playwright test", "result": "pass", "evidence": "6 skipped  57 passed (4.8m)  (the 6 skipped are the screenshot-only tests, run with SCREENSHOTS=1)" },
+    { "check": "Editor e2e: edit a word and save, revision up, stage shows it", "command": "npx playwright test", "result": "pass", "evidence": "ok  3 ... lyric editor: text › a word is corrected and saved: the revision goes up and the stage shows the new word (3.1s)" },
+    { "check": "Tap-along retimes a line", "command": "npx playwright test", "result": "pass", "evidence": "MEASURE tapByKey lineStart=6.440 keyWindow=6.432..6.480; ok  6 ... tap-along retimes each line to where the key was pressed (7.4s)" },
+    { "check": "Realign runs as a job and the result loads", "command": "npx playwright test", "result": "pass", "evidence": "ok 11 ... time it automatically runs as a job, shows its progress, and loads the result (7.5s)" },
+    { "check": "409 handled", "command": "npx playwright test", "result": "pass", "evidence": "ok 13 ... a save that collides with a change made elsewhere offers both versions; keeping mine saves it (2.3s)" },
+    { "check": "422 shown in plain words", "command": "npx playwright test", "result": "pass", "evidence": "ok 15 ... a rejected save is explained in plain words and nothing is lost (2.4s)" },
+    { "check": "Smoke test of the production build", "command": "npm run test:build", "result": "pass", "evidence": "ok 1 tests\\e2e\\build.spec.ts:7:1 › the built app loads, plays the demo song and has its noise gate (2.9s)  1 passed (9.6s)  (failed before the /api/tv 404 was allowed: '404 http://127.0.0.1:5173/api/tv' x3)" },
+    { "check": "Servers stopped", "command": "netstat -ano | grep LISTENING | grep -E ':(8787|5173) '", "result": "pass", "evidence": "no output" }
+  ],
+  "measurements": {
+    "tests": { "unit": 146, "e2e": 57, "e2eSkippedScreenshotOnly": 6, "buildSmoke": 1 },
+    "wholeE2eSuiteMinutes": 4.8,
+    "tapByKeyErrorMs": "line start 6.440 inside the key window 6.432..6.480",
+    "bundle": { "jsKb": 404.0, "jsGzipKb": 123.6 }
+  },
+  "contractDeviations": [],
+  "contractChangeRequests": [],
+  "knownIssues": [
+    { "severity": "low", "description": "The mock hub's PUT /lyrics does not check the track rules and does not set status 'aligned'; re-align only bumps the revision. The 422 and the 'job running' 409 are faked in the e2e tests with page.route.", "workaround": "Test against the real server in integration." },
+    { "severity": "low", "description": "The editor needs the song on stage to play it; with another song on stage it asks first and edits silently meanwhile.", "workaround": "By design: one audio engine." }
+  ],
+  "unverified": [
+    "The editor against the real server (real 422 rules, status becoming 'aligned', a real re-align result).",
+    "Use by a real person on a real song of several minutes (a 60-line song was only rendered in a screenshot test).",
+    "Tap accuracy with real loudspeaker latency (measured inside headless Chrome only)."
+  ],
+  "filesTouchedOutsideDomain": [],
+  "nextSteps": ["C8 scoring"]
+}

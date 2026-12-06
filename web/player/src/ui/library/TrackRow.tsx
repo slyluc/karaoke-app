@@ -11,10 +11,12 @@ interface TrackRowProps {
   current: boolean;
   onSing?: (track: TrackSummary) => void;
   onQueue?: (track: TrackSummary) => void;
+  /** Open the lyric editor on this song. */
+  onEdit?: (track: TrackSummary) => void;
   onDelete: (track: TrackSummary) => void;
 }
 
-export function TrackRow({ track, fresh, current, onSing, onQueue, onDelete }: TrackRowProps) {
+export function TrackRow({ track, fresh, current, onSing, onQueue, onEdit, onDelete }: TrackRowProps) {
   const badge = lyricsBadge(track.lyricsStatus);
   const language = languageLabel(track.language);
   const hue = hueFor(track.id);
@@ -45,6 +47,12 @@ export function TrackRow({ track, fresh, current, onSing, onQueue, onDelete }: T
             {badge}
           </span>
         ) : null}
+        {badge && onEdit ? (
+          // Lyrics that are missing or doubtful invite the editor right where the warning is.
+          <button type="button" className="badge badge--warn badge--action" onClick={() => onEdit(track)} data-testid="track-edit-invite">
+            <Icon name="edit" /> {track.lyricsStatus === "none" ? "Add lyrics" : "Fix the lyrics"}
+          </button>
+        ) : null}
         {!track.hasBacking ? <span className="badge">No backing vocals</span> : null}
       </div>
       <div className="track__actions">
@@ -56,6 +64,11 @@ export function TrackRow({ track, fresh, current, onSing, onQueue, onDelete }: T
         {onQueue ? (
           <button type="button" className="btn btn--small" onClick={() => onQueue(track)} data-testid="track-queue">
             <Icon name="plus" /> Queue
+          </button>
+        ) : null}
+        {onEdit ? (
+          <button type="button" className="icon-btn" onClick={() => onEdit(track)} aria-label={`Edit the lyrics of ${track.title}`} title="Edit the lyrics" data-testid="track-edit">
+            <Icon name="edit" />
           </button>
         ) : null}
         <button

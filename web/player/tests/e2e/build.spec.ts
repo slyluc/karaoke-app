@@ -8,6 +8,8 @@ test("the built app loads, plays the demo song and has its noise gate", async ({
   const failed: string[] = [];
   page.on("requestfailed", (request) => failed.push(request.url()));
   page.on("response", (response) => {
+    // TV access (/api/tv) belongs to the real server; the mock hub answers 404 and the TV button stays hidden.
+    if (response.status() === 404 && new URL(response.url()).pathname === "/api/tv") return;
     if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
   });
 

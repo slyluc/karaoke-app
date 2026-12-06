@@ -7,6 +7,15 @@ export function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** `m:ss.t` for a position inside a song, to a tenth of a second (the lyric editor's time column). */
+export function formatTimeFine(seconds: number): string {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const tenths = Math.floor(safe * 10 + 1e-6);
+  const m = Math.floor(tenths / 600);
+  const s = Math.floor((tenths % 600) / 10);
+  return `${m}:${s.toString().padStart(2, "0")}.${tenths % 10}`;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
 }

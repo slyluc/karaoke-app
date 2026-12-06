@@ -6,6 +6,8 @@ import "./styles/components.css";
 import "./styles/library.css";
 import "./styles/stage.css";
 import "./styles/room.css";
+import "./styles/editor.css";
+import "./styles/scoring.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

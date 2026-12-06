@@ -62,6 +62,8 @@ src/
   audio/      the audio engine, the microphone bus, and the pure audio logic
   rtc/        SDP munging and connId bookkeeping (pure)
   lyrics/     what the karaoke screen shows at a given time (pure)
+  editor/     the lyric editor's document and every operation on it (pure)
+  scoring/    scoring maths and the capture-time-to-song-position mapping (pure)
   library/    job-list bookkeeping (pure)
   api/        REST client
   lib/        store, formatting, plain-language wording, QR helper
@@ -76,7 +78,7 @@ tests/
 **One controller, React on the outside.** `app/controller.ts` owns the `HubClient`
 (role host), the `AudioEngine`, the `MicBus` and the feature modules (`libraryFeature`,
 `playbackFeature`, `mixerFeature`, `micFeature`, `guardFeature`, `queueFeature`,
-`remoteFeature`). They write to one small store (`lib/store.ts`); components read slices of
+`remoteFeature`, `editorFeature`, `scoreFeature`). They write to one small store (`lib/store.ts`); components read slices of
 it with `useApp(selector)`. Values that change every frame (song position, level meters)
 never go through the store: components read them from the engine inside
 `requestAnimationFrame` and write a CSS variable.
@@ -88,7 +90,8 @@ second while playing, and `mixer.state` on every change.
 
 **Pure logic is separate and unit-tested**: `audio/transport.ts`, `audio/mixerState.ts`,
 `audio/howl.ts`, `audio/guardPolicy.ts`, `audio/fft.ts`, `lyrics/view.ts`, `rtc/sdp.ts`,
-`rtc/connBook.ts`, `library/jobs.ts`, and the noise gate's `GateCore`.
+`rtc/connBook.ts`, `library/jobs.ts`, `editor/doc.ts`, `editor/history.ts`, `scoring/score.ts`,
+`scoring/clock.ts`, and the noise gate's `GateCore`.
 
 ## The audio engine
 
@@ -164,13 +167,128 @@ stage at its position, **paused**, and publishes fresh states. Phones notice the
 (`hostEpoch` changed) and offer their microphones again; each strip returns with the settings
 it had. Later reconnections of the same page never restore: its own state is the truth then.
 
+## The lyric editor
+
+Automatic lyrics are never perfect; on real singing the pipeline marks most songs
+`needs_review`. The editor is where a person fixes a song, on the PC, with keyboard and mouse.
+It is a whole-screen view (`src/ui/editor/`) driven by `app/editorFeature.ts`.
+
+**Getting in.** The pencil on a song's row in the library, the pencil in the stage's control
+bar, or `E` on the stage. A song whose lyrics are missing or doubtful shows an invitation next
+to its warning badge ("Fix the lyrics" / "Add lyrics").
+
+**What is on screen.** On the left, one row per line: when it starts (click the time to play
+from there), its words in a text field, and how sure the automatic timing was. The selected
+row opens up to show each word as a button, and the things that can be done to the line. On
+the right, pinned: the stage's own lyric component (`LyricStage`) over the working copy, so
+what is seen while editing is what the stage will show, and the transport. Below that, the
+timing tools.
+
+**How sure the pipeline was.** Word `confidence` averages about 0.3 on real singing, so a
+yes/no flag would mark nearly everything. It is graded instead: *sure* from 0.6, *unsure*
+from 0.35, *very unsure* below, shown as a stripe and a small meter on every row, as a strip
+with one segment per word, and as a count in the header with a **Next to check** button (`U`)
+that walks through the worst lines first. A word a person placed carries no grade.
+
+**Text.** Type in a line's field; `Enter` confirms, `Esc` takes the typing back. Words that are
+still there keep their timing (found by longest common subsequence, ignoring case and
+punctuation); a corrected word takes the time of the word it replaces; new words go into the
+silence next to them or share a neighbour's time. `Ctrl+Enter` splits the line at the cursor,
+`Backspace` at the start of the text joins it to the line above, `Delete` at the end to the
+line below. Lines can be added and deleted. **Paste new lyrics** replaces the whole text: with
+the same number of lines every line keeps its place in the song.
+
+**Timing, three ways.**
+
+- *Tap along* (`T` line by line, `W` word by word). The song plays from a little before the
+  selected line and every press of `Space` marks the start of the next line (or word) at the
+  position being *heard* at that moment. A tapped line keeps the length it had and its words
+  are shared out over it in proportion to their length; the line before ends there at the
+  latest, and lines still to come are moved out of the way. Holding the key until the line
+  (or word) ends sets its end as well. `Backspace` steps back one, `Esc` stops. One undo takes
+  a whole run back.
+- *Nudge.* `←` `→` move the selected line 50 ms earlier or later (`Shift`: 10 ms).
+  `Ctrl+←` `Ctrl+→` pick a single word of the line, which the arrows then move on its own.
+  A neighbour gives way by shortening its nearest word; the move stops where the neighbour has
+  nothing left to give.
+- *Whole song.* `[` `]`: the same `lyrics.offsetMs` the stage's nudge control changes.
+
+**Listening.** `Space` plays and pauses, `Enter` plays from the selected line, `L` plays it
+round and round. The editor uses the one audio engine through `playbackFeature`, so the song
+has to be on the karaoke screen: with an empty stage it goes there by itself (and comes off
+again when the editor closes); when another song is on stage the editor asks first, and the
+words can be edited without sound meanwhile. While the editor is open the queue does not
+advance and the stage's keys are off.
+
+**Time it automatically.** `POST /api/tracks/{id}/realign` with the text as it stands; the job's
+stage and progress are shown, nothing can be changed meanwhile, and the result is loaded when
+it completes (as one step that can be undone). It can be stopped.
+
+**Saving.** `Ctrl+S` or the button: `PUT /api/tracks/{id}/lyrics` with `baseRevision`. Every
+operation of the editor already leaves the lines satisfying the track rules of
+`contracts/README.md` section 1 (`editor/doc.ts`, held to that by a property test), and what is
+sent is repaired and checked once more; an invalid document is never sent. After a save the
+stage shows the new lyrics without a reload and `playback.state.lyricsRevision` tells the
+phones. A `409` because the lyrics changed elsewhere offers both versions (*Keep my version* /
+*Take the other version*, which keeps mine one undo away); a change made elsewhere is also
+noticed while editing, through `tracks.changed`. A `409` because a job is running on the song,
+and a `422`, are said in plain words. Leaving with unsaved changes asks (*Save and close* /
+*Don't save* / *Keep editing*), and so does the browser on reload.
+
+**Conventions the editor writes into `Word.confidence`.** `1` for a word placed by a tap or a
+word nudge, `null` for a word whose time was shared out inside a line a person placed, `0` for
+a line that was pasted or added and has not been timed yet (shown as "not timed").
+
+## Scoring
+
+Phones detect pitch themselves and send `pitch.frames` (contracts section 6); the host turns them
+into scores. `app/scoreFeature.ts` follows the song, `scoring/score.ts` does the maths.
+
+- **Reference.** When a song goes on stage its `pitch.json` (`track.pitch.path`, own `hopMs`) is
+  fetched. A song without `pitch` is not scored; with phones in the room the stage says
+  "No scores for this song".
+- **Mapping frames to the song.** Every stretch of uninterrupted playing is a *segment*, opened on
+  play (or a seek while playing) with the engine's published point and closed on pause, seek, stop
+  or the end (`scoring/clock.ts`). A frame captured at `startServerMs + i * hopMs` is placed with
+  the segment it falls in, at the heard position, minus the *voice delay* setting. Frames captured
+  while the song was not playing, or before the position it was started from, are dropped;
+  frames still on their way after a pause land where they were sung.
+- **Each singer** is written onto a 10 ms grid of song positions; "no data" is kept apart from
+  "silent". Playing from a position again forgets that singer's data from there on, so a line sung
+  again replaces its earlier result.
+- **A line** is scored 0.6 s after it ends (frames still in flight), where the reference is voiced
+  inside the line's window (the lyric offset applied) *and* the singer sent data: a singer who
+  joins mid-song or mid-line is scored from where they joined, and a line with no data from them is
+  skipped. A frame is a hit when its pitch is within the tolerance of the reference in any octave
+  (default one semitone, a setting). Unvoiced frames and frames under about -50 dBFS are misses. A
+  constant lag from -150 to +150 ms (25 ms steps) is tried per line and the best kept, so capture
+  delay does not punish anyone. `linePct` = hits / scorable, `points` = round(linePct x 1000),
+  `total` = sum of each line's latest points, `streak` = lines in a row at 60 % or better.
+- **Publishing.** `score.update` per singer at the end of each line; `score.final` 0.7 s after the
+  song ends, ranked by total (equal totals share a rank), with `accuracyPct` = all hits / all
+  scorable frames. Names come from `room.state`.
+- **On the stage.** The running total sits in each singer's chip (score-only phones get a chip of
+  their own); it changes once per line. When the song ends a results card shows; if a song is
+  queued, "up next" is announced about 8 seconds later instead of straight away.
+- **Settings** (mixer sheet, "Scores", kept in this browser's `localStorage`): on/off, how close
+  counts as right (half a semitone to two), voice delay (-500..+500 ms). Off means nothing is
+  scored, shown or published.
+- **Cost.** No audio-thread work: a few hundred numbers a second handled from the `pitch.frames`
+  message, a 200 ms timer that checks for finished lines, and one store write per line.
+- While the lyric editor is open nothing is scored, and lines that went by meanwhile are skipped.
+
 ## Keys
 
 `Space` play / pause · `←` `→` 5 s back / forward · `N` next song · `[` `]` lyrics earlier /
-later · `M` mixer · `L` songs / stage · `Q` join codes · `F` full screen.
+later · `M` mixer · `L` songs / stage · `Q` join codes · `F` full screen · `E` edit the lyrics.
 
-## Left for a later phase
+In the lyric editor: `Space` play / pause · `↑` `↓` line · `Enter` play from the line · `L` loop
+it · `←` `→` nudge (`Shift`: a little) · `Ctrl+←` `Ctrl+→` pick a word · `[` `]` whole song ·
+`E` edit the words · `T` / `W` tap along by line / by word · `U` next line to check ·
+`Delete` delete the line · `Ctrl+Z` / `Ctrl+Y` undo / redo · `Ctrl+S` save · `Esc` leave.
 
-Scoring (`pitch.frames` in, `score.update` / `score.final` out) and the lyric editor are not
-built. The places they would attach to exist: `playbackFeature` knows the heard position for
-any server time, `micFeature` owns the per-phone state, and the stage has a free corner.
+## Not verified
+
+Scoring has only been exercised with the phone stand-in, which sends the reference melody back
+(`tests/phone-standin/main.ts`, `sing()`); nothing has been measured with real voices and a real
+phone's pitch detector. The tolerance, the quiet threshold and the lag window are first guesses.

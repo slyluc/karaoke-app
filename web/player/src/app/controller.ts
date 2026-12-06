@@ -11,12 +11,14 @@ import { createStore, type Store } from "../lib/store";
 import { GuardFeature } from "./guardFeature";
 import { describeError, errorSentence } from "../lib/messages";
 import { Notices, type Core, type NotifyOptions } from "./core";
+import { EditorFeature } from "./editorFeature";
 import { LibraryFeature } from "./libraryFeature";
 import { MicFeature } from "./micFeature";
 import { MixerFeature } from "./mixerFeature";
 import { PlaybackFeature } from "./playbackFeature";
 import { QueueFeature } from "./queueFeature";
 import { RemoteFeature } from "./remoteFeature";
+import { ScoreFeature } from "./scoreFeature";
 import { initialState, type AppState, type AudioView, type NoticeKind } from "./state";
 
 export interface ControllerOptions {
@@ -47,6 +49,8 @@ export class PlayerController implements Core {
   readonly guard: GuardFeature;
   readonly queue: QueueFeature;
   readonly remote: RemoteFeature;
+  readonly editor: EditorFeature;
+  readonly scoring: ScoreFeature;
 
   private readonly notices: Notices;
   private offs: Array<() => void> = [];
@@ -75,6 +79,8 @@ export class PlayerController implements Core {
     this.guard = new GuardFeature(this);
     this.queue = new QueueFeature(this, this.playback);
     this.remote = new RemoteFeature(this, this.playback, this.mixer, this.queue);
+    this.editor = new EditorFeature(this, this.playback, this.queue);
+    this.scoring = new ScoreFeature(this, this.playback, this.queue);
   }
 
   /** Connect and start every feature. Safe to call once. */
@@ -154,6 +160,8 @@ export class PlayerController implements Core {
     this.playback.start();
     this.queue.start();
     this.remote.start();
+    this.editor.start();
+    this.scoring.start();
     this.library.start();
     hub.connect();
   }
@@ -208,6 +216,8 @@ export class PlayerController implements Core {
   dispose(): void {
     for (const off of this.offs.splice(0)) off();
     this.library.dispose();
+    this.scoring.dispose();
+    this.editor.dispose();
     this.remote.dispose();
     this.queue.dispose();
     this.playback.dispose();

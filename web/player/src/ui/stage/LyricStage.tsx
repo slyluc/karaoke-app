@@ -16,17 +16,30 @@ interface Shape {
 const NO_LINES: readonly Line[] = [];
 const DOTS = Array.from({ length: COUNTDOWN_DOTS }, (_, i) => COUNTDOWN_DOTS - 1 - i);
 
+interface LyricStageProps {
+  /** Lines to show instead of the ones of the track on stage (the lyric editor's working copy). */
+  lines?: readonly Line[];
+  /** Whole-song offset to use with `lines`. */
+  offsetMs?: number;
+  /** A smaller copy inside the lyric editor. */
+  preview?: boolean;
+}
+
 /**
  * The lyrics. React renders which lines are on screen; a requestAnimationFrame loop reads
  * the audio clock and paints the word-by-word wipe, the countdown and the break meter
  * straight into the DOM (a CSS variable per word), so nothing re-renders 60 times a second.
+ *
+ * The lyric editor shows this very component over its working copy, so what is seen while
+ * editing is what the stage will show.
  */
-export function LyricStage() {
+export function LyricStage({ lines: givenLines, offsetMs: givenOffsetMs, preview = false }: LyricStageProps = {}) {
   const controller = useController();
   const track = useApp((s) => s.playback.track);
-  const offsetMs = useApp((s) => s.playback.offsetMs);
+  const stageOffsetMs = useApp((s) => s.playback.offsetMs);
   const status = useApp((s) => s.playback.status);
-  const lines = track?.lyrics.lines ?? NO_LINES;
+  const lines = givenLines ?? track?.lyrics.lines ?? NO_LINES;
+  const offsetMs = givenLines ? (givenOffsetMs ?? 0) : stageOffsetMs;
 
   const [shape, setShape] = useState<Shape>({ phase: lines.length ? "intro" : "none", mainIndex: -1, nextIndex: -1 });
   const shapeRef = useRef(shape);
@@ -95,7 +108,7 @@ export function LyricStage() {
   const ended = status === "ended";
 
   return (
-    <div className="lyrics" ref={rootRef} data-testid="lyrics" data-phase={shape.phase} aria-live="off">
+    <div className={`lyrics${preview ? " lyrics--preview" : ""}`} ref={rootRef} data-testid="lyrics" data-phase={shape.phase} aria-live="off">
       <div className="lyrics__main">
         {shape.phase === "none" ? (
           <TitleCard note={ended ? "That's the song. Take a bow." : "This song has no lyrics on screen. Sing it from the heart."} />

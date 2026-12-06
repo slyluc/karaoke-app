@@ -9,6 +9,8 @@ interface StageViewProps {
   onLibrary: () => void;
   mixerOpen: boolean;
   onToggleMixer: () => void;
+  /** Open the lyric editor on the song on stage. */
+  onEditLyrics?: () => void;
   /** What fills the middle of the stage once a song is loaded (the lyrics). */
   children?: ReactNode;
   /** Extra buttons for the control bar. */
@@ -21,7 +23,7 @@ interface StageViewProps {
 const HIDE_CONTROLS_AFTER_MS = 3500;
 
 /** The karaoke screen: what the room looks at while someone sings. */
-export function StageView({ onLibrary, mixerOpen, onToggleMixer, children, controlsTrailing, controlsTransport, corner }: StageViewProps) {
+export function StageView({ onLibrary, mixerOpen, onToggleMixer, onEditLyrics, children, controlsTrailing, controlsTransport, corner }: StageViewProps) {
   const playback = useApp((s) => s.playback);
   const { track, status } = playback;
   const root = useRef<HTMLDivElement>(null);
@@ -77,9 +79,17 @@ export function StageView({ onLibrary, mixerOpen, onToggleMixer, children, contr
             {playback.requestedBy ? <span className="stage__requested"> · sung by {playback.requestedBy}</span> : null}
           </div>
           {badge ? (
-            <span className={`badge${track?.lyrics.status === "needs_review" ? " badge--warn" : ""}`} data-testid="stage-lyrics-badge">
-              {badge}
-            </span>
+            <div className="stage__flags">
+              <span className={`badge${track?.lyrics.status === "needs_review" ? " badge--warn" : ""}`} data-testid="stage-lyrics-badge">
+                {badge}
+              </span>
+              {onEditLyrics ? (
+                // Lyrics that are missing or doubtful invite the editor right where the warning is.
+                <button type="button" className="badge badge--warn badge--action" onClick={onEditLyrics} data-testid="stage-edit-invite">
+                  <Icon name="edit" /> {track?.lyrics.status === "none" ? "Add lyrics" : "Fix the lyrics"}
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
         <div className="stage__corner">
@@ -112,6 +122,19 @@ export function StageView({ onLibrary, mixerOpen, onToggleMixer, children, contr
           trailing={
             <>
               {controlsTrailing}
+              {onEditLyrics ? (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onEditLyrics}
+                  disabled={!track}
+                  aria-label="Edit the lyrics"
+                  title="Edit the lyrics (E)"
+                  data-testid="stage-edit-lyrics"
+                >
+                  <Icon name="edit" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={`icon-btn${mixerOpen ? " icon-btn--active" : ""}`}
