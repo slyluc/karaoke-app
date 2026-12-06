@@ -72,6 +72,18 @@ Phase 3 log:
 - 2026-12-05 20:53: first launch used the Agent tool's own worktree isolation. The 5-hour limit hit a minute later; both agents had changed nothing, so their worktrees and branches were removed automatically. Nothing was lost, but nothing could be resumed either. **Lesson: create the worktrees yourself (`git worktree add`) and point the agents at them.**
 - 2026-12-06 00:14: relaunched as fresh agents in the persistent worktrees above. To continue one that stops: SendMessage to it in the same session, or start a replacement with the same prompt (it reads its `handoffs/<letter>-phase3-progress.md` and `git log` in the worktree).
 
+- 2026-12-06 00:15–00:20: **the owner committed a "TV screen" feature directly on `main`** (`f235803`, `dac5003`): a TV browser can take over the host role over plain HTTP with a six-digit pairing code. It changes `server/` (access, api, pages, realtime, new `tests/test_tv.py`) and `web/player/` (controller, micFeature, micBus, messages, App, StartOverlay, new `TvControl.tsx`). These were not made by the orchestrator: treat them as the owner's and keep them intact. Agent C was told to `git merge main` into `phase3-player` so the editor and scoring are built on top of it. When merging Phase 3 back, expect `main` to have moved again.
+
+- 2026-12-06 ~00:30: **lyric-timing bug from the owner's first real song.** Owner: timing was right until the rap part, which "went by way too quick and did not match". Diagnosis on `trk_rpc9kfc05fqt`: 22 unconfirmed lines (about 230 words) were interpolated into 169–188 s at about 10.5 words/s, capped by a weak 4-word anchor, followed by a 29 s gap with no lyrics; the four lines before the first confirmed line were packed into 0–2.3 s. The 0.1-confidence (interpolated) lines are exactly the wrong ones, so the confidence signal and the `needs_review` threshold are fine. Fix in progress by an agent in worktree `.claude/worktrees/pipeline-rap` (branch `pipeline-rap`): rate cap, pruning of weak anchors that cause a squeeze, spreading over voiced time. When it lands: merge, then the owner can re-align that song (lyrics stage only, no re-separation).
+
+- 2026-12-06 ~00:45: **PAUSED at the owner's request (going to bed).** All three agents were told to save, commit a `WIP:` commit on their branch and stop. The 30-minute resume check was deleted so nothing restarts by itself. To resume: read each worktree's progress file and `git log`, then start a fresh agent per worktree with the same brief (or SendMessage the old agent if still in the same session), and re-create the resume check if wanted.
+
+| Worktree | Branch | Work | Progress file |
+|---|---|---|---|
+| `.claude/worktrees/phase3-player` | `phase3-player` | C7 lyric editor, C8 scoring (has merged the owner's TV-screen commits) | `handoffs/C-phase3-progress.md` |
+| `.claude/worktrees/phase3-mobile` | `phase3-mobile` | D6 pitch + score-only, D7 lyrics and scores on the phone | `handoffs/D-phase3-progress.md` |
+| `.claude/worktrees/pipeline-rap` | `pipeline-rap` | Rap/squeezed lyric-timing fix | `handoffs/pipeline-rap-progress.md` |
+
 Shared Phase 3 rules: `docs/briefs/PHASE3.md`. Find the worktrees with `git worktree list`. When an agent finishes: run its module's suites inside the worktree, then merge its branch into `main`, rebuild the pages, and re-run `tests/integration`.
 
 Not started in Phase 3, because they need real songs from the user: pipeline quality tuning (model comparison, `aligned`/`needs_review` thresholds on singing, Danish alignment).
