@@ -1,17 +1,17 @@
 # Agent C progress (Phase 3)
 
-Last updated: 2026-12-06 (PAUSED at the owner's request; everything is committed as a WIP commit)
+Last updated: 2026-12-06 13:50 (resumed; C7 done, C8 in progress)
 
 Worktree: `.claude/worktrees/phase3-player`, branch `phase3-player`. All work happens here; the main checkout is never touched.
 
 ## Milestones
-- [ ] C7 — lyric editor  <- code, tests and README section DONE and verified; only the report and a non-WIP commit are missing
-- [ ] C8 — scoring on the host  <- NOT STARTED (design only, see Next)
+- [x] C7 — lyric editor  (report `handoffs/C-C7.json`)
+- [ ] C8 — scoring on the host  <- IN PROGRESS
 
 ## Current step
-Paused. No server or test run of this agent is running; ports 8787 and 5173 are free. The tree type-checks and builds.
+C8. Written but not yet wired/tested: `src/scoring/score.ts`, `src/scoring/clock.ts`, `tests/unit/scoring.test.ts` (18 pass), `src/app/scoreFeature.ts`, `src/ui/stage/Scoring.tsx`, `src/styles/scoring.css`, `tests/e2e/scoring.spec.ts`, README scoring section. Tracked-file edits (transport hook in playbackFeature, delayUpNext in queueFeature) are in `git stash` "c8-wip-tracked" if not yet popped; wiring patches for state/controller/App/MicChips/main/fixtures/phone stand-in were prepared as scripts in the session scratchpad (re-derive from the design below if lost).
 
-Last full run on this code: `npm run build` ok, `npm test` 146 passed (9 files), `npm run test:e2e` 57 passed / 6 screenshot-only skipped (5.7 min). After that run only two things changed: the tap panel scrolls into view on start (`src/ui/editor/EditorSide.tsx`, type-checked, e2e not re-run) and the README. `npm run test:build` has NOT been run in Phase 3.
+C7 wrap-up evidence (2026-12-06): build ok, npm test 164 passed (incl. 18 new scoring tests), full e2e 57 passed / 6 skipped (4.8 min) with C8 tracked edits stashed, test:build passed after allowing the expected /api/tv 404 in build.spec.ts.
 
 ## Done so far in this milestone
 - Baseline before any change: `npm ci`, `npm test` (113 passed), `npm run build` (ok).
